@@ -30,20 +30,51 @@ private struct WidgetTransaction: Codable {
     var signedAmount: Double { kind == .income ? amount : -amount }
 }
 
-private struct WidgetFinanceSnapshot: Codable {
+private struct WidgetFinanceSnapshot: Decodable {
     let monthlyIncome: Double
     let monthlyExpense: Double
-    let balanceBase: Double
+    let savingsBase: Double
+    let debtBase: Double
     let balanceAnchor: Date
     let currencyCode: String
     let transactions: [WidgetTransaction]
+
+    private enum CodingKeys: String, CodingKey {
+        case monthlyIncome
+        case monthlyExpense
+        case savingsBase
+        case debtBase
+        case legacyBalanceBase = "balanceBase"
+        case balanceAnchor
+        case currencyCode
+        case transactions
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        monthlyIncome = try container.decode(Double.self, forKey: .monthlyIncome)
+        monthlyExpense = try container.decode(Double.self, forKey: .monthlyExpense)
+        if let storedSavings = try container.decodeIfPresent(Double.self, forKey: .savingsBase) {
+            savingsBase = storedSavings
+            debtBase = max(try container.decodeIfPresent(Double.self, forKey: .debtBase) ?? 0, 0)
+        } else {
+            let legacyBalance = try container.decodeIfPresent(Double.self, forKey: .legacyBalanceBase) ?? 0
+            savingsBase = max(legacyBalance, 0)
+            debtBase = max(-legacyBalance, 0)
+        }
+        balanceAnchor = try container.decode(Date.self, forKey: .balanceAnchor)
+        currencyCode = try container.decode(String.self, forKey: .currencyCode)
+        transactions = try container.decodeIfPresent([WidgetTransaction].self, forKey: .transactions) ?? []
+    }
 
     func balance(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> Double {
         let scheduled = transactions
             .filter { $0.isScheduled == true }
             .flatMap { scheduledDates(for: $0, after: balanceAnchor, through: date, calendar: calendar) }
             .reduce(0) { $0 + $1.transaction.signedAmount }
-        return balanceBase + recurringAccrual(from: balanceAnchor, to: date, calendar: calendar) + scheduled
+        return savingsBase - debtBase
+            + recurringAccrual(from: balanceAnchor, to: date, calendar: calendar)
+            + scheduled
     }
 
     func secondsInMonth(containing date: Date, calendar: Calendar = .autoupdatingCurrent) -> Double {

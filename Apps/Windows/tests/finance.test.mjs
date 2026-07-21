@@ -6,6 +6,7 @@ import {
   balanceAt,
   defaultSnapshot,
   deleteTransactions,
+  financialPositionAt,
   normalizeSnapshot,
   projectedBalance,
   projectedChangeOverDays,
@@ -38,8 +39,22 @@ test('migrates legacy snapshots without forecast settings', () => {
     currencyCode: 'CNY',
     transactions: []
   }, now);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.annualReturnRate, 0);
+  assert.equal(migrated.savingsBase, 20_000);
+  assert.equal(migrated.debtBase, 0);
+
+  const migratedDebt = normalizeSnapshot({
+    version: 4,
+    monthlyIncome: 0,
+    monthlyExpense: 0,
+    balanceBase: -8_000,
+    balanceAnchor: now.toISOString(),
+    currencyCode: 'CNY',
+    transactions: []
+  }, now);
+  assert.equal(migratedDebt.savingsBase, 0);
+  assert.equal(migratedDebt.debtBase, 8_000);
 });
 
 test('builds tutorial data independently from the user snapshot', () => {
@@ -47,7 +62,7 @@ test('builds tutorial data independently from the user snapshot', () => {
   const user = updateConfiguration(defaultSnapshot(now), {
     monthlyIncome: 8_000,
     monthlyExpense: 3_000,
-    currentBalance: 50_000,
+    currentSavings: 50_000,
     currencyCode: 'CNY'
   }, now);
   const originalUser = structuredClone(user);
@@ -56,20 +71,26 @@ test('builds tutorial data independently from the user snapshot', () => {
   assert.equal(tutorial.monthlyIncome, 25_000);
   assert.ok(tutorial.transactions.some((item) => item.isScheduled));
   assert.ok(recurringLedgerPatterns(tutorial, now).some((item) => item.note === '咖啡'));
-  tutorial.balanceBase = 0;
+  tutorial.savingsBase = 0;
   tutorial.transactions[0].amount = 999_999;
   assert.deepEqual(user, originalUser);
 });
 
-test('updates configuration and handles debt balances', () => {
+test('stores savings and debt separately and derives net worth', () => {
   const now = new Date(2026, 6, 21, 12);
   const updated = updateConfiguration(defaultSnapshot(now), {
     monthlyIncome: 10_000,
     monthlyExpense: 12_000,
-    currentBalance: -5_000,
+    currentSavings: 30_000,
+    currentDebt: 35_000,
     currencyCode: 'CNY'
   }, now);
   assert.equal(balanceAt(updated, now), -5_000);
+  assert.deepEqual(financialPositionAt(updated, now), {
+    savings: 30_000,
+    debt: 35_000,
+    netWorth: -5_000
+  });
   assert.equal(updated.monthlyExpense, 12_000);
 });
 
@@ -78,7 +99,7 @@ test('adding and deleting a transaction adjusts the live balance', () => {
   let snapshot = updateConfiguration(defaultSnapshot(now), {
     monthlyIncome: 0,
     monthlyExpense: 0,
-    currentBalance: 1_000,
+    currentSavings: 1_000,
     currencyCode: 'CNY'
   }, now);
   snapshot = addTransaction(snapshot, {
@@ -93,12 +114,38 @@ test('adding and deleting a transaction adjusts the live balance', () => {
   assert.equal(snapshot.transactions.length, 0);
 });
 
+test('an overdraft becomes debt and deleting the expense restores the position', () => {
+  const now = new Date(2026, 6, 21, 12);
+  let snapshot = updateConfiguration(defaultSnapshot(now), {
+    monthlyIncome: 0,
+    monthlyExpense: 0,
+    currentSavings: 100,
+    currentDebt: 50,
+    currencyCode: 'CNY'
+  }, now);
+  snapshot = addTransaction(snapshot, {
+    kind: 'expense', amount: 200, category: '购物', note: '误记'
+  }, now);
+  assert.deepEqual(financialPositionAt(snapshot, now), {
+    savings: 0,
+    debt: 150,
+    netWorth: -150
+  });
+
+  snapshot = deleteTransactions(snapshot, [snapshot.transactions[0].id], now);
+  assert.deepEqual(financialPositionAt(snapshot, now), {
+    savings: 100,
+    debt: 50,
+    netWorth: 50
+  });
+});
+
 test('builds a long-range monthly projection for interactive navigation', () => {
   const now = new Date(2026, 6, 21, 12);
   const snapshot = updateConfiguration(defaultSnapshot(now), {
     monthlyIncome: 20_000,
     monthlyExpense: 8_000,
-    currentBalance: 100_000,
+    currentSavings: 100_000,
     currencyCode: 'CNY'
   }, now);
   const forecast = projections(snapshot, now, 360);
@@ -113,7 +160,7 @@ test('keeps the projected-change window at a rolling 30 days', () => {
     monthlyIncome: 31_000,
     monthlyExpense: 0,
     annualReturnRate: 0,
-    currentBalance: 100_000,
+    currentSavings: 100_000,
     currencyCode: 'CNY'
   }, now);
   const oneSecondLater = new Date(now.getTime() + 1_000);
@@ -141,6 +188,19 @@ test('uses annual return in forecasts', () => {
     transactions: []
   }, now);
   assert.ok(projectedBalance(snapshot, future, now) > 100_000 + 12_000 * 12);
+
+  const savingsReturn = normalizeSnapshot({
+    version: 5,
+    monthlyIncome: 0,
+    monthlyExpense: 0,
+    annualReturnRate: 0.10,
+    savingsBase: 100_000,
+    debtBase: 40_000,
+    balanceAnchor: now.toISOString(),
+    currencyCode: 'CNY',
+    transactions: []
+  }, now);
+  assert.ok(projectedBalance(savingsReturn, future, now) > 69_900);
 });
 
 test('fits repeated ledger entries into a weekly forecast pattern', () => {
@@ -176,7 +236,7 @@ test('fits repeated ledger entries into a weekly forecast pattern', () => {
   const actualDate = new Date(2026, 0, 15, 12);
   const fitted = normalizeSnapshot({
     ...snapshot,
-    balanceBase: 90,
+    savingsBase: 90,
     balanceAnchor: actualDate.toISOString(),
     transactions: [...entries, {
       id: 'coffee-actual',
@@ -198,7 +258,7 @@ test('keeps future transactions pending and applies them once when due', () => {
     monthlyIncome: 0,
     monthlyExpense: 0,
     annualReturnRate: 0,
-    currentBalance: 1_200_000,
+    currentSavings: 1_200_000,
     currencyCode: 'CNY'
   }, now);
   snapshot = addScheduledTransaction(snapshot, {
@@ -220,7 +280,7 @@ test('applies daily and selected-weekday scheduled entries at each occurrence', 
     monthlyIncome: 0,
     monthlyExpense: 0,
     annualReturnRate: 0,
-    currentBalance: 1_000,
+    currentSavings: 1_000,
     currencyCode: 'CNY'
   }, now);
   snapshot = addScheduledTransaction(snapshot, {

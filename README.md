@@ -34,7 +34,7 @@
 - 按现在的收入、支出和投资收益，半年后会到哪里？
 - 一年后买房支出 100 万，现在的现金流能不能接住？
 
-资产脉搏把这些问题放在同一张资产负债表里。输入月度收入、月度支出和当前存款，余额会按真实月份时长持续结算；普通记账自动使用当前时间并立即校正预测起点；未来的大额收支和周期账单则可以提前预约，在预测中看见、到期后自动入账。
+资产脉搏把这些问题放在同一张资产负债表里。分别输入月度收入、月度支出、当前总存款和总负债，净资产会按“总存款 − 总负债”清楚呈现，并按真实月份时长持续结算；普通记账自动使用当前时间并立即校正预测起点；未来的大额收支和周期账单则可以提前预约，在预测中看见、到期后自动入账。
 
 **无需账户，无需联网，没有广告，也不会上传你的财务数据。**
 
@@ -44,9 +44,9 @@
 
 | 平台 | 推荐文件 | 支持范围 |
 | --- | --- | --- |
-| macOS | `AssetPulse-macOS-1.3.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
-| Windows | `AssetPulse-Setup-1.3.0-x64.exe` | Windows 10/11 64 位安装版 |
-| Windows 免安装 | `AssetPulse-Portable-1.3.0-x64.exe` | 下载后直接运行 |
+| macOS | `AssetPulse-macOS-1.4.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
+| Windows | `AssetPulse-Setup-1.4.0-x64.exe` | Windows 10/11 64 位安装版 |
+| Windows 免安装 | `AssetPulse-Portable-1.4.0-x64.exe` | 下载后直接运行 |
 
 > 安装包目前没有商业代码签名证书，Windows SmartScreen 或 macOS Gatekeeper 可能在首次打开时提示风险。请只从本仓库 Releases 下载，并使用发布页中的 `SHA256.txt` 核对文件完整性。
 
@@ -54,11 +54,11 @@
 
 ### 1. 让资产变化变得有感觉
 
-实时净资产保留 4 位小数，收入、支出与净变化精确到每秒 6 位小数。它不是为了制造焦虑，而是把抽象的月收入与月支出变成一个能直接感知的财务速度。
+总存款和总负债独立录入、独立展示，净资产公式始终透明。实时净资产保留 4 位小数，收入、支出与净变化精确到每秒 6 位小数。它不是为了制造焦虑，而是把抽象的月收入与月支出变成一个能直接感知的财务速度。
 
 ### 2. 把真实生活写进预测
 
-预测不再只用“月收入减月支出”画一条直线。资产脉搏会从所有已发生流水共同形成的实时余额出发，识别重复台账中的周期规律，再综合月度计划、未来预约账和你设置的投资年化收益率；正资产参与复利，负债不会被误当作可投资资产。
+预测不再只用“月收入减月支出”画一条直线。资产脉搏会从所有已发生流水共同形成的实时余额出发，识别重复台账中的周期规律，再综合月度计划、未来预约账和你设置的投资年化收益率；收益只作用于可投资存款，负债不会被误当作可投资资产。
 
 例如连续记录两次相隔约 7 天的“咖啡 ¥10”，模型会识别为每周支出，并在后续预测中每周扣除 ¥10。下一周真实记录再次出现时，该笔实际流水会校准余额与规律，预测从新的真实状态继续向后延伸。
 
@@ -74,11 +74,11 @@
 
 ### 4. 一张图看近一个月，也看未来 30 年
 
-现金流图支持拖动、滚轮、触控板与按钮缩放。采样点密度会随可见范围自动调整，短期保留细节，长期减少噪声；纵轴也会根据当前窗口重新留白，不让末端数据贴住边界。
+现金流图支持拖动、滚轮、触控板与按钮缩放。工具栏缩放会固定左侧日期，放大后再缩回仍回到同一段时间；采样点密度随可见范围自动调整，短期保留细节，长期减少噪声。纵轴只根据当前可见波动重新留白，即使资产金额很大，也不会把局部曲线压成一条平线或让末端贴住边界。
 
 ### 5. 第一次打开，也不需要猜下一步
 
-首次启动会进入一套 8 步交互教程，用动态示例数据逐项高亮实时净资产、30 天展望、月度设置、即时记账、周期预约、预测图和台账。完成教程后，首次用户会回到干净账本；已有用户重看后会原样回到自己的数据。
+首次启动会进入一套 8 步交互教程，用动态示例数据逐项高亮实时净资产、30 天展望、财务设置、即时记账、周期预约、预测图和台账。完成教程后，首次用户会回到干净账本；已有用户重看后会原样回到自己的数据。
 
 教程示例只存在于临时快照中，不写入财务文件，也不会同步到 macOS 桌面小组件。顶部的“教程”按钮始终保留，忘记某个功能时可以随时再看。
 
@@ -89,8 +89,8 @@
 | 能力 | 你会得到什么 |
 | --- | --- |
 | 交互式新手教程 | 首次启动用独立示例数据逐步高亮完整工作流，结束后恢复干净或原有账本，支持随时重看 |
-| 实时资产负债表 | 正数显示净资产，负数自然显示净负债，关闭应用后仍连续结算 |
-| 月度财务设置 | 管理收入、支出、余额、投资年化收益与六种常用货币 |
+| 实时资产负债表 | 总存款与总负债分开维护，净资产按两者之差实时结算，关闭应用后仍连续计算 |
+| 财务设置 | 管理月度收入、月度支出、总存款、总负债、投资年化收益与六种常用货币 |
 | 实时与预约流水 | 普通记账自动记录当前时间；预约支持单次、每天、每周多选星期、每月和每年，到期自动入账 |
 | 清晰台账 | 搜索、收入/支出筛选、待发生状态、批量选择与删除 |
 | 月底资产预估 | 查看月底预计余额、未来 30 天预计净变化、本月待执行预约净额与收益参数 |
@@ -110,11 +110,11 @@ Windows 也有系统组件，但当前第三方组件位于 Widgets Board，并�
 
 资产脉搏希望预测“有用且可解释”，因此口径保持透明：
 
-1. 从当前实时余额开始。
+1. 从当前总存款减总负债得到实时净资产。
 2. 按每个自然月的实际秒数累计月度收入与支出。
 3. 对相同类型、分类和备注的重复流水拟合周期；没有备注时使用相同金额归组。目前支持每天、每周、每两周、每月、每季度和每年，至少需要两笔记录，预测金额取近期中位数。
 4. 当新的真实流水符合规律时，它会校准当前余额并成为下一轮预测的时间锚点，不会与同一期预测重复扣算。
-5. 对正余额按设置的年化收益率进行时间复利，现金流按分段中点近似进入投资余额。
+5. 对可投资存款按设置的年化收益率进行时间复利，现金流按分段中点近似进入投资余额；负债不参与收益计算。
 6. 用户主动创建的单次或周期预约按设定日历逐次发生；每周预约支持多选星期，月末与闰年按自然日处理。
 
 图中曲线下方的淡蓝填充只用于强化趋势，并始终延伸到绘图区底部；它不表示置信区间、风险范围或额外可用金额。
@@ -123,7 +123,7 @@ Windows 也有系统组件，但当前第三方组件位于 Widgets Board，并�
 
 ## 三步开始
 
-1. 在“月度设置”中填写收入、支出、当前总存款和年化收益率。
+1. 在“财务设置”中填写月度收入、月度支出、当前总存款、总负债和年化收益率。
 2. 用“记一笔”按当前时间补充日常流水，或用“预约入账”安排单次及周期收支。
 3. 在现金流预测中拖动和缩放，观察不同时间范围与计划事件。
 
@@ -176,13 +176,13 @@ pnpm dist:win
 
 ## English
 
-**Asset Pulse is a private, real-time personal balance sheet for macOS and Windows.** It shows your current net worth moving every second, then helps you explore where today's cash-flow habits and tomorrow's major plans may lead.
+**Asset Pulse is a private, real-time personal balance sheet for macOS and Windows.** Savings and liabilities are tracked separately, net worth is always their difference, and the live balance moves every second. It then helps you explore where today's cash-flow habits and tomorrow's major plans may lead.
 
 Unlike a ledger that only looks backward, Asset Pulse starts from the live balance shaped by every recorded transaction and fits repeated entries into daily, weekly, biweekly, monthly, quarterly, or yearly patterns. It then combines those learned patterns with recurring monthly cash flow, an optional investment return rate, and scheduled future transactions. A planned home purchase or annual bonus appears in the forecast today, stays out of live net worth until its due time, and is applied automatically when that time arrives.
 
 The first launch opens an eight-step highlighted walkthrough backed by a realistic, fully isolated example snapshot. Finishing the tutorial restores a clean first-use ledger or the user's existing data, and the walkthrough can be replayed at any time.
 
-The forecast can be dragged and zoomed from one month to 30 years. Sampling density and vertical padding adapt to the visible range, so both short-term details and long-term direction remain readable. The macOS build also includes small and medium WidgetKit desktop widgets for glanceable net worth, cash-flow speed, and the next scheduled entry.
+The forecast can be dragged and zoomed from one month to 30 years. Toolbar zoom keeps the left date anchored, while sampling density and vertical padding adapt to the visible range so a zoom round trip stays readable instead of flattening local movement. The macOS build also includes small and medium WidgetKit desktop widgets for glanceable net worth, cash-flow speed, and the next scheduled entry.
 
 **No account. No cloud. No tracking.** Financial data stays in a local JSON file on your computer. Download the latest macOS or Windows build from [Releases](https://github.com/umr2t/asset-pulse/releases/latest).
 

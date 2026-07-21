@@ -1,10 +1,11 @@
 export function defaultSnapshot(now = new Date()) {
   return {
-    version: 4,
+    version: 5,
     monthlyIncome: 0,
     monthlyExpense: 0,
     annualReturnRate: 0,
-    balanceBase: 0,
+    savingsBase: 0,
+    debtBase: 0,
     balanceAnchor: now.toISOString(),
     currencyCode: 'CNY',
     transactions: []
@@ -21,11 +22,12 @@ export function tutorialSnapshot(now = new Date()) {
   const weeklyStart = shifted(2, 1);
 
   return normalizeSnapshot({
-    version: 4,
+    version: 5,
     monthlyIncome: 25_000,
     monthlyExpense: 12_800,
     annualReturnRate: 0.045,
-    balanceBase: 286_500,
+    savingsBase: 326_500,
+    debtBase: 40_000,
     balanceAnchor: now.toISOString(),
     currencyCode: 'CNY',
     transactions: [
@@ -82,12 +84,20 @@ export function normalizeSnapshot(input, now = new Date()) {
         .sort((a, b) => new Date(b.date) - new Date(a.date))
     : [];
 
+  const hasPositionFields = Object.hasOwn(input, 'savingsBase') || Object.hasOwn(input, 'debtBase');
+  const legacyBalance = safeNumber(input.balanceBase);
+
   return {
-    version: 4,
+    version: 5,
     monthlyIncome: Math.max(safeNumber(input.monthlyIncome), 0),
     monthlyExpense: Math.max(safeNumber(input.monthlyExpense), 0),
     annualReturnRate: Math.min(Math.max(safeNumber(input.annualReturnRate), -0.99), 10),
-    balanceBase: safeNumber(input.balanceBase),
+    savingsBase: hasPositionFields
+      ? safeNumber(input.savingsBase)
+      : Math.max(legacyBalance, 0),
+    debtBase: hasPositionFields
+      ? Math.max(safeNumber(input.debtBase), 0)
+      : Math.max(-legacyBalance, 0),
     balanceAnchor: Number.isNaN(anchor.getTime()) ? now.toISOString() : anchor.toISOString(),
     currencyCode: ['CNY', 'USD', 'HKD', 'EUR', 'JPY', 'GBP'].includes(input.currencyCode)
       ? input.currencyCode
@@ -116,18 +126,25 @@ export function recurringAccrual(startValue, endValue, monthlyIncome, monthlyExp
   return total;
 }
 
-export function balanceAt(snapshot, now = new Date()) {
+export function financialPositionAt(snapshot, now = new Date()) {
   const scheduledEffect = scheduledOccurrences(snapshot, new Date(snapshot.balanceAnchor), now)
     .reduce((total, occurrence) => (
       total + (occurrence.transaction.kind === 'income' ? occurrence.transaction.amount : -occurrence.transaction.amount)
     ), 0);
 
-  return snapshot.balanceBase + recurringAccrual(
+  const cashPosition = snapshot.savingsBase + recurringAccrual(
     snapshot.balanceAnchor,
     now,
     snapshot.monthlyIncome,
     snapshot.monthlyExpense
   ) + scheduledEffect;
+  const savings = Math.max(cashPosition, 0);
+  const debt = snapshot.debtBase + Math.max(-cashPosition, 0);
+  return { savings, debt, netWorth: savings - debt };
+}
+
+export function balanceAt(snapshot, now = new Date()) {
+  return financialPositionAt(snapshot, now).netWorth;
 }
 
 export function secondsInMonth(now = new Date()) {
@@ -370,7 +387,7 @@ export function projectedBalance(
     const duration = segmentEnd - cursor;
     const cashFlow = monthlyNet * (duration / (monthEnd - monthStart));
     const returnFactor = (1 + annualRate) ** (duration / millisecondsPerYear) - 1;
-    const investableBalance = Math.max(projected + cashFlow * 0.5, 0);
+    const investableBalance = Math.max(projected + snapshot.debtBase + cashFlow * 0.5, 0);
     projected += cashFlow + investableBalance * returnFactor;
     cursor = segmentEnd;
 
@@ -449,7 +466,7 @@ function projectedBalancesAtDates(snapshot, dates, now, events) {
       const duration = segmentEnd - cursor;
       const cashFlow = monthlyNet * (duration / (monthEnd - monthStart));
       const returnFactor = (1 + annualRate) ** (duration / millisecondsPerYear) - 1;
-      const investableBalance = Math.max(projected + cashFlow * 0.5, 0);
+      const investableBalance = Math.max(projected + snapshot.debtBase + cashFlow * 0.5, 0);
       projected += cashFlow + investableBalance * returnFactor;
       cursor = segmentEnd;
 
@@ -468,14 +485,16 @@ export function updateConfiguration(snapshot, values, now = new Date()) {
     monthlyIncome: Math.max(Number(values.monthlyIncome) || 0, 0),
     monthlyExpense: Math.max(Number(values.monthlyExpense) || 0, 0),
     annualReturnRate: Math.min(Math.max(Number(values.annualReturnRate) || 0, -0.99), 10),
-    balanceBase: Number(values.currentBalance) || 0,
+    savingsBase: Math.max(Number(values.currentSavings) || 0, 0),
+    debtBase: Math.max(Number(values.currentDebt) || 0, 0),
     balanceAnchor: now.toISOString(),
     currencyCode: values.currencyCode
   }, now);
 }
 
 export function addTransaction(snapshot, transaction, now = new Date()) {
-  const settledBalance = balanceAt(snapshot, now);
+  const settledPosition = financialPositionAt(snapshot, now);
+  const settledSavingsBase = settledPosition.netWorth + snapshot.debtBase;
   const amount = Math.abs(Number(transaction.amount));
   if (!Number.isFinite(amount) || amount <= 0) return snapshot;
 
@@ -490,10 +509,10 @@ export function addTransaction(snapshot, transaction, now = new Date()) {
     scheduleRecurrence: 'once',
     scheduleWeekdays: []
   };
-
   return normalizeSnapshot({
     ...snapshot,
-    balanceBase: settledBalance + (entry.kind === 'income' ? amount : -amount),
+    savingsBase: settledSavingsBase + (entry.kind === 'income' ? amount : -amount),
+    debtBase: snapshot.debtBase,
     balanceAnchor: now.toISOString(),
     transactions: [entry, ...snapshot.transactions]
   }, now);
@@ -524,9 +543,11 @@ export function addScheduledTransaction(snapshot, transaction, now = new Date())
     scheduleRecurrence: recurrence,
     scheduleWeekdays: weekdays.sort((a, b) => a - b)
   };
+  const settledPosition = financialPositionAt(snapshot, now);
   return normalizeSnapshot({
     ...snapshot,
-    balanceBase: balanceAt(snapshot, now),
+    savingsBase: settledPosition.netWorth + snapshot.debtBase,
+    debtBase: snapshot.debtBase,
     balanceAnchor: now.toISOString(),
     transactions: [entry, ...snapshot.transactions]
   }, now);
@@ -534,7 +555,8 @@ export function addScheduledTransaction(snapshot, transaction, now = new Date())
 
 export function deleteTransactions(snapshot, ids, now = new Date()) {
   const selected = new Set(ids);
-  const settledBalance = balanceAt(snapshot, now);
+  const settledPosition = financialPositionAt(snapshot, now);
+  const settledSavingsBase = settledPosition.netWorth + snapshot.debtBase;
   const removedEffect = snapshot.transactions
     .filter((item) => selected.has(item.id))
     .reduce((total, item) => {
@@ -551,7 +573,8 @@ export function deleteTransactions(snapshot, ids, now = new Date()) {
 
   return normalizeSnapshot({
     ...snapshot,
-    balanceBase: settledBalance - removedEffect,
+    savingsBase: settledSavingsBase - removedEffect,
+    debtBase: snapshot.debtBase,
     balanceAnchor: now.toISOString(),
     transactions: snapshot.transactions.filter((item) => !selected.has(item.id))
   }, now);

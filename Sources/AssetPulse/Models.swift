@@ -124,17 +124,19 @@ struct FinanceSnapshot: Codable, Equatable {
     var monthlyIncome: Double
     var monthlyExpense: Double
     var annualReturnRate: Double
-    var balanceBase: Double
+    var savingsBase: Double
+    var debtBase: Double
     var balanceAnchor: Date
     var currencyCode: String
     var transactions: [LedgerTransaction]
 
     init(
-        version: Int = 4,
+        version: Int = 5,
         monthlyIncome: Double = 0,
         monthlyExpense: Double = 0,
         annualReturnRate: Double = 0,
-        balanceBase: Double = 0,
+        savingsBase: Double = 0,
+        debtBase: Double = 0,
         balanceAnchor: Date = Date(),
         currencyCode: String = "CNY",
         transactions: [LedgerTransaction] = []
@@ -143,7 +145,8 @@ struct FinanceSnapshot: Codable, Equatable {
         self.monthlyIncome = monthlyIncome
         self.monthlyExpense = monthlyExpense
         self.annualReturnRate = annualReturnRate
-        self.balanceBase = balanceBase
+        self.savingsBase = savingsBase
+        self.debtBase = max(debtBase, 0)
         self.balanceAnchor = balanceAnchor
         self.currencyCode = currencyCode
         self.transactions = transactions
@@ -154,7 +157,9 @@ struct FinanceSnapshot: Codable, Equatable {
         case monthlyIncome
         case monthlyExpense
         case annualReturnRate
-        case balanceBase
+        case savingsBase
+        case debtBase
+        case legacyBalanceBase = "balanceBase"
         case balanceAnchor
         case currencyCode
         case transactions
@@ -162,17 +167,37 @@ struct FinanceSnapshot: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        version = 4
+        version = 5
         monthlyIncome = try container.decode(Double.self, forKey: .monthlyIncome)
         monthlyExpense = try container.decode(Double.self, forKey: .monthlyExpense)
         annualReturnRate = min(
             max(try container.decodeIfPresent(Double.self, forKey: .annualReturnRate) ?? 0, -0.99),
             10
         )
-        balanceBase = try container.decode(Double.self, forKey: .balanceBase)
+        if let storedSavings = try container.decodeIfPresent(Double.self, forKey: .savingsBase) {
+            savingsBase = storedSavings
+            debtBase = max(try container.decodeIfPresent(Double.self, forKey: .debtBase) ?? 0, 0)
+        } else {
+            let legacyBalance = try container.decodeIfPresent(Double.self, forKey: .legacyBalanceBase) ?? 0
+            savingsBase = max(legacyBalance, 0)
+            debtBase = max(-legacyBalance, 0)
+        }
         balanceAnchor = try container.decode(Date.self, forKey: .balanceAnchor)
         currencyCode = try container.decode(String.self, forKey: .currencyCode)
         transactions = try container.decodeIfPresent([LedgerTransaction].self, forKey: .transactions) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(5, forKey: .version)
+        try container.encode(monthlyIncome, forKey: .monthlyIncome)
+        try container.encode(monthlyExpense, forKey: .monthlyExpense)
+        try container.encode(annualReturnRate, forKey: .annualReturnRate)
+        try container.encode(savingsBase, forKey: .savingsBase)
+        try container.encode(debtBase, forKey: .debtBase)
+        try container.encode(balanceAnchor, forKey: .balanceAnchor)
+        try container.encode(currencyCode, forKey: .currencyCode)
+        try container.encode(transactions, forKey: .transactions)
     }
 }
 
@@ -265,7 +290,8 @@ extension FinanceSnapshot {
             monthlyIncome: 25_000,
             monthlyExpense: 12_800,
             annualReturnRate: 0.045,
-            balanceBase: 286_500,
+            savingsBase: 326_500,
+            debtBase: 40_000,
             balanceAnchor: date,
             currencyCode: "CNY",
             transactions: transactions
@@ -278,6 +304,25 @@ struct ProjectionPoint: Identifiable {
     let balance: Double
 
     var id: Date { date }
+}
+
+struct FinancialPosition: Equatable {
+    let savings: Double
+    let debt: Double
+
+    var netWorth: Double { savings - debt }
+}
+
+enum ProjectionScale {
+    static func domain(for values: [Double]) -> ClosedRange<Double> {
+        let finiteValues = values.filter(\.isFinite)
+        let lower = finiteValues.min() ?? 0
+        let upper = finiteValues.max() ?? 1
+        let rawSpan = upper - lower
+        let span = max(rawSpan, 1)
+        let expansion = max(span - rawSpan, 0) / 2
+        return (lower - expansion - span * 0.16)...(upper + expansion + span * 0.30)
+    }
 }
 
 struct ScheduledOccurrence: Identifiable {
@@ -393,11 +438,11 @@ enum FinancialEngine {
         return total
     }
 
-    static func balance(
+    static func position(
         for snapshot: FinanceSnapshot,
         at date: Date,
         calendar: Calendar = .autoupdatingCurrent
-    ) -> Double {
+    ) -> FinancialPosition {
         let scheduledEffect = snapshot.transactions
             .filter(\.isScheduled)
             .flatMap {
@@ -410,13 +455,25 @@ enum FinancialEngine {
             }
             .reduce(0) { $0 + $1.signedAmount }
 
-        return snapshot.balanceBase + recurringAccrual(
+        let cashPosition = snapshot.savingsBase + recurringAccrual(
             from: snapshot.balanceAnchor,
             to: date,
             monthlyIncome: snapshot.monthlyIncome,
             monthlyExpense: snapshot.monthlyExpense,
             calendar: calendar
         ) + scheduledEffect
+        return FinancialPosition(
+            savings: max(cashPosition, 0),
+            debt: snapshot.debtBase + max(-cashPosition, 0)
+        )
+    }
+
+    static func balance(
+        for snapshot: FinanceSnapshot,
+        at date: Date,
+        calendar: Calendar = .autoupdatingCurrent
+    ) -> Double {
+        position(for: snapshot, at: date, calendar: calendar).netWorth
     }
 
     static func secondsInMonth(containing date: Date, calendar: Calendar = .autoupdatingCurrent) -> Double {
@@ -671,7 +728,7 @@ enum FinancialEngine {
             let duration = segmentEnd.timeIntervalSince(cursor)
             let cashFlow = monthlyNet * (duration / month.duration)
             let returnFactor = pow(1 + annualRate, duration / secondsPerYear) - 1
-            let investableBalance = max(projected + cashFlow * 0.5, 0)
+            let investableBalance = max(projected + snapshot.debtBase + cashFlow * 0.5, 0)
             projected += cashFlow + investableBalance * returnFactor
             cursor = segmentEnd
 

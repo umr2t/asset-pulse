@@ -1,12 +1,14 @@
 import Chart from 'chart.js/auto';
 import zoomPlugin from 'chartjs-plugin-zoom';
 import { createIcons, icons } from 'lucide';
+import { projectionRangeFromLeft, projectionYBounds } from '../chart-scale.mjs';
 import {
   addScheduledTransaction,
   addTransaction,
   balanceAt,
   defaultSnapshot,
   deleteTransactions,
+  financialPositionAt,
   ledgerSummary,
   normalizeSnapshot,
   projectedBalance,
@@ -42,6 +44,7 @@ let compositionChart;
 let toastTimer;
 let projectionAnchorDate = new Date();
 let projectionMaximumDays = 1;
+let projectionInitialDays = 1;
 let tutorialActive = false;
 let tutorialStepIndex = -1;
 
@@ -49,15 +52,15 @@ const tutorialStorageKey = 'asset-pulse-tutorial-completed-v1';
 const tutorialSteps = [
   {
     target: '.balance-panel', view: 'dashboard', title: '从实时净资产开始',
-    detail: '这里按真实月份长度每秒结算资产。下方同时展示资产、负债和每秒净变化。当前看到的全部是教程示例。'
+    detail: '这里按真实月份长度每秒结算资产。下方同时展示总存款、总负债和每秒净变化。当前看到的全部是教程示例。'
   },
   {
     target: '.month-panel', view: 'dashboard', title: '看清未来 30 天',
     detail: '月底余额与滚动 30 天净变化会综合月度计划、预约流水、历史规律和投资收益，不会因月底临近而机械缩小。'
   },
   {
-    target: '.top-actions [data-action="settings"]', view: 'dashboard', title: '建立你的资产基线',
-    detail: '先填写月度收入、月度支出、当前存款和投资年化收益。负数存款会自然显示为负债。'
+    target: '.top-actions [data-action="settings"]', view: 'dashboard', title: '填写收支与资产负债',
+    detail: '在财务设置中分别填写月度收入、月度支出、总存款、总负债和投资年化收益；净资产始终等于总存款减总负债。'
   },
   {
     target: '.top-actions [data-action="add"]', view: 'dashboard', title: '发生后，立即记一笔',
@@ -113,9 +116,11 @@ function shortMoney(value) {
 }
 
 function isFirstRun() {
+  const position = financialPositionAt(snapshot, now);
   return snapshot.monthlyIncome === 0
     && snapshot.monthlyExpense === 0
-    && Math.abs(balanceAt(snapshot, now)) < 0.0001
+    && position.savings < 0.0001
+    && position.debt < 0.0001
     && snapshot.transactions.length === 0;
 }
 
@@ -130,7 +135,8 @@ function currentMonthTransactions() {
 
 function renderLive() {
   now = new Date();
-  const balance = balanceAt(snapshot, now);
+  const position = financialPositionAt(snapshot, now);
+  const balance = position.netWorth;
   const seconds = secondsInMonth(now);
   const incomeRate = snapshot.monthlyIncome / seconds;
   const expenseRate = snapshot.monthlyExpense / seconds;
@@ -155,8 +161,9 @@ function renderLive() {
   });
   byId('live-balance').textContent = money(balance, 4);
   byId('live-balance').classList.toggle('negative', balance < 0);
-  byId('asset-value').textContent = money(Math.max(balance, 0));
-  byId('debt-value').textContent = money(Math.max(-balance, 0));
+  byId('live-balance-title').textContent = balance >= 0 ? '实时净资产' : '实时净负债';
+  byId('asset-value').textContent = money(position.savings);
+  byId('debt-value').textContent = money(position.debt);
   byId('net-rate').textContent = money(netRate, 6, true);
   byId('net-rate').className = netRate >= 0 ? 'signal' : 'negative';
   byId('month-end-title').textContent = monthEndBalance >= 0 ? '月底预计净资产' : '月底预计净负债';
@@ -244,20 +251,6 @@ function projectionSpanLabel(minimum, maximum) {
   return `${duration} · ${start}–${end}`;
 }
 
-function projectionYBounds(points, minimum, maximum) {
-  const values = points
-    .filter((point) => point.x >= minimum - 3 && point.x <= maximum + 3)
-    .map((point) => point.y);
-  const lower = values.length ? Math.min(...values) : 0;
-  const upper = values.length ? Math.max(...values) : 1;
-  const rawSpan = upper - lower;
-  const reference = Math.max(Math.abs(lower), Math.abs(upper), 1);
-  const span = Math.max(rawSpan, reference * 0.10);
-  const lowerPadding = Math.max(span * 0.16, reference * 0.025);
-  const upperPadding = Math.max(span * 0.30, reference * 0.04);
-  return { min: lower - lowerPadding, max: upper + upperPadding };
-}
-
 function syncProjectionViewport(chart, update = true) {
   const { min, max } = chart.scales.x;
   const bounds = projectionYBounds(chart.data.datasets[0].data, min, max);
@@ -274,7 +267,7 @@ function renderCharts() {
   const initialProjectionEnd = new Date(projectionAnchorDate);
   initialProjectionEnd.setMonth(initialProjectionEnd.getMonth() + 6);
   projectionMaximumDays = (projectionEnd - projectionAnchorDate) / millisecondsPerDay;
-  const initialProjectionDays = (initialProjectionEnd - projectionAnchorDate) / millisecondsPerDay;
+  projectionInitialDays = (initialProjectionEnd - projectionAnchorDate) / millisecondsPerDay;
   const forecast = projectionSeries(snapshot, projectionAnchorDate, projectionEnd, 3);
   const projectionData = forecast.map((point) => ({
     x: (point.date - projectionAnchorDate) / millisecondsPerDay,
@@ -299,7 +292,7 @@ function renderCharts() {
       category: occurrence.transaction.category,
       recurrence: scheduleTitle(occurrence.transaction)
     }));
-  const initialProjectionBounds = projectionYBounds(projectionData, 0, initialProjectionDays);
+  const initialProjectionBounds = projectionYBounds(projectionData, 0, projectionInitialDays);
   const summary = ledgerSummary(snapshot, now);
   const common = {
     responsive: true,
@@ -387,7 +380,7 @@ function renderCharts() {
         x: {
           type: 'linear',
           min: 0,
-          max: initialProjectionDays,
+          max: projectionInitialDays,
           grid: { display: false },
           border: { display: false },
           ticks: {
@@ -599,10 +592,12 @@ function switchView(view) {
 }
 
 function openSettings() {
+  const position = financialPositionAt(snapshot, new Date());
   byId('settings-income').value = snapshot.monthlyIncome;
   byId('settings-expense').value = snapshot.monthlyExpense;
   byId('settings-return').value = (snapshot.annualReturnRate * 100).toFixed(2);
-  byId('settings-balance').value = balanceAt(snapshot, new Date()).toFixed(2);
+  byId('settings-savings').value = position.savings.toFixed(2);
+  byId('settings-debt').value = position.debt.toFixed(2);
   byId('settings-currency').value = snapshot.currencyCode;
   renderPatternPreview();
   updateRatePreview();
@@ -676,12 +671,16 @@ function openSchedule() {
 function updateRatePreview() {
   const income = Number(byId('settings-income').value) || 0;
   const expense = Number(byId('settings-expense').value) || 0;
+  const savings = Math.max(Number(byId('settings-savings').value) || 0, 0);
+  const debt = Math.max(Number(byId('settings-debt').value) || 0, 0);
   const previousCurrency = snapshot.currencyCode;
   snapshot.currencyCode = byId('settings-currency').value;
   const seconds = secondsInMonth(new Date());
   byId('preview-income-rate').textContent = money(income / seconds, 6);
   byId('preview-expense-rate').textContent = money(expense / seconds, 6);
   byId('preview-net-rate').textContent = money((income - expense) / seconds, 6, true);
+  byId('preview-net-worth').textContent = money(savings - debt, 2, true);
+  byId('preview-net-worth').className = savings >= debt ? 'positive' : 'negative';
   snapshot.currencyCode = previousCurrency;
 }
 
@@ -699,27 +698,43 @@ function bindEvents() {
   document.querySelectorAll('dialog [data-close]').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));
   document.querySelectorAll('[data-chart-action]').forEach((button) => button.addEventListener('click', () => {
     if (!projectionChart) return;
+    let range;
     switch (button.dataset.chartAction) {
       case 'zoom-in':
-        projectionChart.zoom({ x: 1.5 });
+        range = projectionRangeFromLeft(
+          projectionChart.scales.x.min,
+          projectionChart.scales.x.max,
+          2 / 3,
+          0,
+          projectionMaximumDays
+        );
         break;
       case 'zoom-out':
-        projectionChart.zoom({ x: 0.67 });
+        range = projectionRangeFromLeft(
+          projectionChart.scales.x.min,
+          projectionChart.scales.x.max,
+          3 / 2,
+          0,
+          projectionMaximumDays
+        );
         break;
       default:
-        projectionChart.resetZoom();
+        range = { min: 0, max: projectionInitialDays };
     }
+    projectionChart.zoomScale('x', range, 'none');
     syncProjectionViewport(projectionChart);
   }));
 
-  ['settings-income', 'settings-expense', 'settings-currency'].forEach((id) => byId(id).addEventListener('input', updateRatePreview));
+  ['settings-income', 'settings-expense', 'settings-savings', 'settings-debt', 'settings-currency']
+    .forEach((id) => byId(id).addEventListener('input', updateRatePreview));
   byId('settings-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     snapshot = updateConfiguration(snapshot, {
       monthlyIncome: byId('settings-income').value,
       monthlyExpense: byId('settings-expense').value,
       annualReturnRate: Number(byId('settings-return').value) / 100,
-      currentBalance: byId('settings-balance').value,
+      currentSavings: byId('settings-savings').value,
+      currentDebt: byId('settings-debt').value,
       currencyCode: byId('settings-currency').value
     }, new Date());
     byId('settings-dialog').close();

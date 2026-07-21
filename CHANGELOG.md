@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.0 - 2026-07-21
+
+### Added
+
+- Separate total savings and total liabilities fields with an explicit net-worth preview.
+- Automatic migration from legacy positive or negative balance snapshots to the new asset-liability schema.
+- Regression coverage for high-balance chart scaling, zoom round trips, overdrafts, and reversible ledger deletion.
+
+### Changed
+
+- Renamed “月度设置” to the clearer “财务设置” across macOS, Windows, onboarding, and documentation.
+- Applied forecast investment returns to investable savings while keeping liabilities outside the return base.
+- Anchored toolbar zoom to the left date so expanding and contracting the range returns to the same period.
+
+### Fixed
+
+- Prevented narrow forecast windows from becoming visually flat after viewing a much larger time range.
+- Replaced README screenshots containing cursor or capture-control overlays with clean product captures.
+
 ## 1.3.0 - 2026-07-21
 
 ### Added

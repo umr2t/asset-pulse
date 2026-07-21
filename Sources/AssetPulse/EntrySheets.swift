@@ -232,7 +232,8 @@ struct FinanceSettingsView: View {
     @State private var monthlyIncome: Double
     @State private var monthlyExpense: Double
     @State private var annualReturnPercent: Double
-    @State private var currentBalance: Double
+    @State private var currentSavings: Double
+    @State private var currentDebt: Double
     @State private var currencyCode: String
 
     private let currencies = ["CNY", "USD", "HKD", "EUR", "JPY", "GBP"]
@@ -241,20 +242,22 @@ struct FinanceSettingsView: View {
         initialIncome: Double,
         initialExpense: Double,
         initialAnnualReturnRate: Double,
-        initialBalance: Double,
+        initialSavings: Double,
+        initialDebt: Double,
         initialCurrency: String
     ) {
         _monthlyIncome = State(initialValue: initialIncome)
         _monthlyExpense = State(initialValue: initialExpense)
         _annualReturnPercent = State(initialValue: initialAnnualReturnRate * 100)
-        _currentBalance = State(initialValue: initialBalance)
+        _currentSavings = State(initialValue: initialSavings)
+        _currentDebt = State(initialValue: initialDebt)
         _currencyCode = State(initialValue: initialCurrency)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("月度财务设置")
+                Text("财务设置")
                     .font(.title2.weight(.semibold))
                 Spacer()
                 Button {
@@ -270,10 +273,19 @@ struct FinanceSettingsView: View {
             Divider()
 
             Form {
-                Section("基础数据") {
+                Section("月度收支") {
                     TextField("月度收入", value: $monthlyIncome, format: .number.precision(.fractionLength(0...2)))
                     TextField("月度支出", value: $monthlyExpense, format: .number.precision(.fractionLength(0...2)))
-                    TextField("当前总存款", value: $currentBalance, format: .number.precision(.fractionLength(0...2)))
+                }
+
+                Section("资产负债") {
+                    TextField("当前总存款", value: $currentSavings, format: .number.precision(.fractionLength(0...2)))
+                    TextField("当前总负债", value: $currentDebt, format: .number.precision(.fractionLength(0...2)))
+                    LabeledContent("当前净资产") {
+                        Text(AppFormat.currency(currentSavings - currentDebt, code: currencyCode, signed: true))
+                            .monospacedDigit()
+                            .foregroundStyle(currentSavings >= currentDebt ? Color.assetGreen : Color.expenseCoral)
+                    }
                     Picker("货币", selection: $currencyCode) {
                         ForEach(currencies, id: \.self) { code in
                             Text(code).tag(code)
@@ -341,7 +353,8 @@ struct FinanceSettingsView: View {
                         monthlyIncome: monthlyIncome,
                         monthlyExpense: monthlyExpense,
                         annualReturnRate: annualReturnPercent / 100,
-                        currentBalance: currentBalance,
+                        currentSavings: currentSavings,
+                        currentDebt: currentDebt,
                         currencyCode: currencyCode
                     )
                     dismiss()
@@ -354,14 +367,15 @@ struct FinanceSettingsView: View {
             }
             .padding(20)
         }
-        .frame(width: 500, height: 620)
+        .frame(width: 500, height: 680)
     }
 
     private var isValid: Bool {
         monthlyIncome.isFinite && monthlyIncome >= 0
             && monthlyExpense.isFinite && monthlyExpense >= 0
             && annualReturnPercent.isFinite && annualReturnPercent >= -99 && annualReturnPercent <= 1_000
-            && currentBalance.isFinite
+            && currentSavings.isFinite && currentSavings >= 0
+            && currentDebt.isFinite && currentDebt >= 0
     }
 
     private var ledgerPatterns: [LedgerPattern] {

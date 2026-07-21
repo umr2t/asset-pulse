@@ -15,7 +15,8 @@ struct DashboardView: View {
     private static let projectionRangeOptions = [1, 3, 6, 12, 24, 36, 60, 120, 240, 360]
     private static let projectionMaximumMonths = 360
 
-    private var balance: Double { store.balance(at: now) }
+    private var position: FinancialPosition { store.position(at: now) }
+    private var balance: Double { position.netWorth }
     private var incomePerSecond: Double { store.incomePerSecond(at: now) }
     private var expensePerSecond: Double { store.expensePerSecond(at: now) }
     private var netPerSecond: Double { incomePerSecond - expensePerSecond }
@@ -78,7 +79,8 @@ struct DashboardView: View {
     private var isFirstRun: Bool {
         store.snapshot.monthlyIncome == 0
             && store.snapshot.monthlyExpense == 0
-            && abs(balance) < 0.0001
+            && position.savings < 0.0001
+            && position.debt < 0.0001
             && store.snapshot.transactions.isEmpty
     }
 
@@ -122,7 +124,7 @@ struct DashboardView: View {
             }
 
             Button(action: onOpenSettings) {
-                Label("设置月度数据", systemImage: "slider.horizontal.3")
+                Label("填写财务数据", systemImage: "slider.horizontal.3")
             }
             .buttonStyle(.borderedProminent)
         }
@@ -188,13 +190,13 @@ struct DashboardView: View {
 
             HStack(spacing: 22) {
                 BalanceDatum(
-                    title: "资产",
-                    value: AppFormat.currency(max(balance, 0), code: currency),
+                    title: "总存款",
+                    value: AppFormat.currency(position.savings, code: currency),
                     color: .assetGreen
                 )
                 BalanceDatum(
-                    title: "负债",
-                    value: AppFormat.currency(max(-balance, 0), code: currency),
+                    title: "总负债",
+                    value: AppFormat.currency(position.debt, code: currency),
                     color: .expenseCoral
                 )
                 BalanceDatum(
@@ -298,7 +300,7 @@ struct DashboardView: View {
             calendar: calendar
         )
         let markerStride = max(1, Int(ceil(Double(points.count - 1) / 12)))
-        let domain = projectionDomain(points)
+        let domain = ProjectionScale.domain(for: points.map(\.balance))
         let scheduledOccurrences = chartScheduledOccurrences(from: projectionScrollDate, through: visibleEnd)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
@@ -582,14 +584,8 @@ struct DashboardView: View {
         guard Self.projectionRangeOptions.indices.contains(nextIndex) else { return }
 
         let nextMonths = Self.projectionRangeOptions[nextIndex]
-        let center = calendar.date(
-            byAdding: .month,
-            value: projectionVisibleMonths / 2,
-            to: projectionScrollDate
-        ) ?? projectionScrollDate
-        let candidate = calendar.date(byAdding: .month, value: -(nextMonths / 2), to: center) ?? now
         projectionVisibleMonths = nextMonths
-        projectionScrollDate = clampedProjectionStart(candidate, visibleMonths: nextMonths)
+        projectionScrollDate = clampedProjectionStart(projectionScrollDate, visibleMonths: nextMonths)
     }
 
     private func resetProjectionViewport() {
@@ -600,17 +596,6 @@ struct DashboardView: View {
     private func clampedProjectionStart(_ candidate: Date, visibleMonths: Int) -> Date {
         let latest = calendar.date(byAdding: .month, value: -visibleMonths, to: projectionEnd) ?? now
         return min(max(candidate, now), latest)
-    }
-
-    private func projectionDomain(_ points: [ProjectionPoint]) -> ClosedRange<Double> {
-        let values = points.map(\.balance)
-        let lower = values.min() ?? 0
-        let upper = values.max() ?? 1
-        let reference = max(abs(lower), abs(upper), 1)
-        let span = max(upper - lower, reference * 0.10)
-        let lowerPadding = max(span * 0.16, reference * 0.025)
-        let upperPadding = max(span * 0.30, reference * 0.04)
-        return (lower - lowerPadding)...(upper + upperPadding)
     }
 
     private func chartScheduledOccurrences(from startDate: Date, through endDate: Date) -> [ScheduledOccurrence] {

@@ -44,7 +44,11 @@ final class FinanceStore: ObservableObject {
     }
 
     func balance(at date: Date = Date()) -> Double {
-        FinancialEngine.balance(for: snapshot, at: date)
+        position(at: date).netWorth
+    }
+
+    func position(at date: Date = Date()) -> FinancialPosition {
+        FinancialEngine.position(for: snapshot, at: date)
     }
 
     func incomePerSecond(at date: Date = Date()) -> Double {
@@ -59,7 +63,8 @@ final class FinanceStore: ObservableObject {
         monthlyIncome: Double,
         monthlyExpense: Double,
         annualReturnRate: Double,
-        currentBalance: Double,
+        currentSavings: Double,
+        currentDebt: Double,
         currencyCode: String,
         at date: Date = Date()
     ) {
@@ -67,8 +72,9 @@ final class FinanceStore: ObservableObject {
         snapshot.monthlyIncome = max(monthlyIncome, 0)
         snapshot.monthlyExpense = max(monthlyExpense, 0)
         snapshot.annualReturnRate = min(max(annualReturnRate, -0.99), 10)
-        snapshot.version = 4
-        snapshot.balanceBase = currentBalance
+        snapshot.version = 5
+        snapshot.savingsBase = max(currentSavings, 0)
+        snapshot.debtBase = max(currentDebt, 0)
         snapshot.balanceAnchor = date
         snapshot.currencyCode = currencyCode
         persist()
@@ -91,7 +97,7 @@ final class FinanceStore: ObservableObject {
             note: note.trimmingCharacters(in: .whitespacesAndNewlines),
             date: date
         )
-        snapshot.balanceBase += transaction.signedAmount
+        snapshot.savingsBase += transaction.signedAmount
         snapshot.transactions.append(transaction)
         snapshot.transactions.sort { $0.date > $1.date }
         persist()
@@ -140,7 +146,7 @@ final class FinanceStore: ObservableObject {
                 return total + transaction.signedAmount
             }
         settle(at: date)
-        snapshot.balanceBase -= removedEffect
+        snapshot.savingsBase -= removedEffect
         snapshot.transactions.removeAll { ids.contains($0.id) }
         persist()
     }
@@ -192,7 +198,8 @@ final class FinanceStore: ObservableObject {
     }
 
     private func settle(at date: Date) {
-        snapshot.balanceBase = balance(at: date)
+        let currentPosition = position(at: date)
+        snapshot.savingsBase = currentPosition.netWorth + snapshot.debtBase
         snapshot.balanceAnchor = date
     }
 

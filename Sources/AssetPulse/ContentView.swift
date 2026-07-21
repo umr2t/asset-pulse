@@ -87,11 +87,11 @@ struct ContentView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "slider.horizontal.3")
-                        Text("月度设置")
+                        Text("财务设置")
                     }
                 }
-                .help("月度财务设置")
-                .tutorialHighlight(tutorialStep == .monthlySettings)
+                .help("设置收支、存款、负债与预测参数")
+                .tutorialHighlight(tutorialStep == .financeSettings)
 
                 Button {
                     beginTutorial()
@@ -131,7 +131,8 @@ struct ContentView: View {
                 initialIncome: store.snapshot.monthlyIncome,
                 initialExpense: store.snapshot.monthlyExpense,
                 initialAnnualReturnRate: store.snapshot.annualReturnRate,
-                initialBalance: store.balance(at: now),
+                initialSavings: store.position(at: now).savings,
+                initialDebt: store.position(at: now).debt,
                 initialCurrency: store.snapshot.currencyCode
             )
             .environmentObject(store)

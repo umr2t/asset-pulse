@@ -47,11 +47,11 @@ let transaction = LedgerTransaction(
 var snapshot = FinanceSnapshot(
     monthlyIncome: 0,
     monthlyExpense: 0,
-    balanceBase: 1_000,
+    savingsBase: 1_000,
     balanceAnchor: januaryStart,
     transactions: [transaction]
 )
-snapshot.balanceBase += transaction.signedAmount
+snapshot.savingsBase += transaction.signedAmount
 
 let encoder = JSONEncoder()
 encoder.dateEncodingStrategy = .iso8601
@@ -75,13 +75,28 @@ let legacyJSON = """
 }
 """.data(using: .utf8)!
 let migrated = try decoder.decode(FinanceSnapshot.self, from: legacyJSON)
-require(migrated.version == 4, "snapshot migration version")
+require(migrated.version == 5, "snapshot migration version")
 require(migrated.annualReturnRate == 0, "legacy annual return default")
+require(migrated.savingsBase == 20_000 && migrated.debtBase == 0, "positive legacy balance migrates to savings")
+
+let legacyDebtJSON = """
+{
+  "version": 4,
+  "monthlyIncome": 0,
+  "monthlyExpense": 0,
+  "balanceBase": -8000,
+  "balanceAnchor": "2026-01-01T00:00:00Z",
+  "currencyCode": "CNY",
+  "transactions": []
+}
+""".data(using: .utf8)!
+let migratedDebt = try decoder.decode(FinanceSnapshot.self, from: legacyDebtJSON)
+require(migratedDebt.savingsBase == 0 && migratedDebt.debtBase == 8_000, "negative legacy balance migrates to debt")
 
 let projectionSnapshot = FinanceSnapshot(
     monthlyIncome: 20_000,
     monthlyExpense: 8_000,
-    balanceBase: 100_000,
+    savingsBase: 100_000,
     balanceAnchor: januaryStart
 )
 let longRangeProjection = FinancialEngine.projections(
@@ -97,7 +112,7 @@ let rollingStart = calendar.date(from: DateComponents(year: 2026, month: 1, day:
 let rollingSnapshot = FinanceSnapshot(
     monthlyIncome: 31_000,
     monthlyExpense: 0,
-    balanceBase: 100_000,
+    savingsBase: 100_000,
     balanceAnchor: rollingStart
 )
 let rollingChange = FinancialEngine.projectedChange(
@@ -118,7 +133,7 @@ require(abs(rollingChangeOneSecondLater - rollingChange) < 0.0001, "rolling fore
 let userSnapshotBeforeTutorial = FinanceSnapshot(
     monthlyIncome: 8_000,
     monthlyExpense: 3_000,
-    balanceBase: 50_000,
+    savingsBase: 50_000,
     balanceAnchor: januaryStart
 )
 var tutorialSnapshot = FinanceSnapshot.tutorialSample(at: januaryStart, calendar: calendar)
@@ -129,15 +144,47 @@ require(
         .contains { $0.note == "咖啡" },
     "tutorial sample learned pattern"
 )
-tutorialSnapshot.balanceBase = 0
-require(userSnapshotBeforeTutorial.balanceBase == 50_000, "tutorial sample is independent from user data")
+tutorialSnapshot.savingsBase = 0
+require(userSnapshotBeforeTutorial.savingsBase == 50_000, "tutorial sample is independent from user data")
+
+let positionSnapshot = FinanceSnapshot(
+    savingsBase: 120_000,
+    debtBase: 45_000,
+    balanceAnchor: januaryStart
+)
+let position = FinancialEngine.position(for: positionSnapshot, at: januaryStart, calendar: calendar)
+require(position.savings == 120_000 && position.debt == 45_000, "separate savings and debt position")
+require(position.netWorth == 75_000, "net worth equals savings minus debt")
+let overdraftSnapshot = FinanceSnapshot(
+    savingsBase: -100,
+    debtBase: 50,
+    balanceAnchor: januaryStart
+)
+let overdraftPosition = FinancialEngine.position(for: overdraftSnapshot, at: januaryStart, calendar: calendar)
+require(
+    overdraftPosition.savings == 0 && overdraftPosition.debt == 150 && overdraftPosition.netWorth == -150,
+    "overdraft is presented as additional debt"
+)
+
+let focusedProjectionDomain = ProjectionScale.domain(for: [10_000_000, 10_003_000])
+require(focusedProjectionDomain.lowerBound < 10_000_000, "projection domain lower padding")
+require(focusedProjectionDomain.upperBound > 10_003_000, "projection domain upper padding")
+require(
+    focusedProjectionDomain.upperBound - focusedProjectionDomain.lowerBound < 5_000,
+    "projection domain follows visible movement instead of absolute balance"
+)
+let constantProjectionDomain = ProjectionScale.domain(for: [50_000])
+require(
+    constantProjectionDomain.lowerBound < 50_000 && constantProjectionDomain.upperBound > 50_000,
+    "constant projection keeps a valid y domain"
+)
 
 let oneYearLater = calendar.date(byAdding: .year, value: 1, to: januaryStart)!
 let returnSnapshot = FinanceSnapshot(
     monthlyIncome: 20_000,
     monthlyExpense: 8_000,
     annualReturnRate: 0.12,
-    balanceBase: 100_000,
+    savingsBase: 100_000,
     balanceAnchor: januaryStart
 )
 let projectedWithReturn = FinancialEngine.projectedBalance(
@@ -147,6 +194,20 @@ let projectedWithReturn = FinancialEngine.projectedBalance(
     calendar: calendar
 )
 require(projectedWithReturn > 100_000 + (20_000 - 8_000) * 12, "annual return projection")
+
+let savingsReturnSnapshot = FinanceSnapshot(
+    annualReturnRate: 0.10,
+    savingsBase: 100_000,
+    debtBase: 40_000,
+    balanceAnchor: januaryStart
+)
+let projectedSavingsReturn = FinancialEngine.projectedBalance(
+    for: savingsReturnSnapshot,
+    from: januaryStart,
+    to: oneYearLater,
+    calendar: calendar
+)
+require(projectedSavingsReturn > 69_900, "investment return applies to savings rather than net worth")
 
 let coffeeFirst = LedgerTransaction(
     kind: .expense,
@@ -166,7 +227,7 @@ let coffeeSecond = LedgerTransaction(
 let patternForecastStart = calendar.date(byAdding: .day, value: 8, to: januaryStart)!
 let patternForecastEnd = calendar.date(byAdding: .day, value: 28, to: januaryStart)!
 let patternSnapshot = FinanceSnapshot(
-    balanceBase: 100,
+    savingsBase: 100,
     balanceAnchor: patternForecastStart,
     transactions: [coffeeFirst, coffeeSecond]
 )
@@ -190,7 +251,7 @@ require(
 
 let coffeeThirdDate = calendar.date(byAdding: .day, value: 14, to: januaryStart)!
 let fittedSnapshot = FinanceSnapshot(
-    balanceBase: 90,
+    savingsBase: 90,
     balanceAnchor: coffeeThirdDate,
     transactions: [
         coffeeFirst,
@@ -224,7 +285,7 @@ let scheduledExpense = LedgerTransaction(
     isScheduled: true
 )
 let scheduledSnapshot = FinanceSnapshot(
-    balanceBase: 1_200_000,
+    savingsBase: 1_200_000,
     balanceAnchor: januaryStart,
     transactions: [scheduledExpense]
 )
@@ -269,7 +330,7 @@ let weeklyCoffee = LedgerTransaction(
     scheduleWeekdays: [2, 4]
 )
 let recurringScheduleSnapshot = FinanceSnapshot(
-    balanceBase: 1_000,
+    savingsBase: 1_000,
     balanceAnchor: januaryStart.addingTimeInterval(9 * 3_600),
     transactions: [dailyIncome, weeklyCoffee]
 )
@@ -316,4 +377,4 @@ require(
     "month-end schedules stay anchored"
 )
 
-print("AssetPulse self-test passed: accrual, migration, tutorial isolation, rolling forecast, pattern fitting, investment forecast, recurring scheduling, and long-range projection")
+print("AssetPulse self-test passed: accrual, asset-debt migration, tutorial isolation, chart scaling, rolling forecast, pattern fitting, investment forecast, recurring scheduling, and long-range projection")

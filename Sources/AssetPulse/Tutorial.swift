@@ -3,7 +3,7 @@ import SwiftUI
 enum TutorialStep: Int, CaseIterable, Identifiable {
     case liveBalance
     case monthOutlook
-    case monthlySettings
+    case financeSettings
     case instantEntry
     case scheduledEntry
     case forecast
@@ -16,7 +16,7 @@ enum TutorialStep: Int, CaseIterable, Identifiable {
         switch self {
         case .liveBalance: "从实时净资产开始"
         case .monthOutlook: "看清未来 30 天"
-        case .monthlySettings: "建立你的资产基线"
+        case .financeSettings: "填写收支与资产负债"
         case .instantEntry: "发生后，立即记一笔"
         case .scheduledEntry: "发生前，先预约"
         case .forecast: "拖动时间，观察决定"
@@ -28,11 +28,11 @@ enum TutorialStep: Int, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .liveBalance:
-            "这里按真实月份长度每秒结算资产。下方同时展示资产、负债和每秒净变化。当前看到的全部是教程示例。"
+            "这里按真实月份长度每秒结算资产。下方同时展示总存款、总负债和每秒净变化。当前看到的全部是教程示例。"
         case .monthOutlook:
             "月底余额与滚动 30 天净变化会综合月度计划、预约流水、历史规律和投资收益，不会因月底临近而机械缩小。"
-        case .monthlySettings:
-            "先填写月度收入、月度支出、当前存款和投资年化收益。负数存款会自然显示为负债。"
+        case .financeSettings:
+            "在财务设置中分别填写月度收入、月度支出、总存款、总负债和投资年化收益；净资产始终等于总存款减总负债。"
         case .instantEntry:
             "已经发生的收入或支出直接记入当前时间，余额、台账和预测会立即同步校正。"
         case .scheduledEntry:
