@@ -1,0 +1,63 @@
+{
+  "name": "asset-pulse-windows",
+  "version": "1.0.0",
+  "description": "A private, real-time personal balance sheet for Windows.",
+  "author": "Asset Pulse Contributors",
+  "license": "MIT",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs && electron .",
+    "test": "node --test tests/*.test.mjs",
+    "pack": "pnpm build && electron-builder --dir --win --x64",
+    "dist:win": "pnpm build && electron-builder --win --x64"
+  },
+  "dependencies": {
+    "chart.js": "4.5.1",
+    "lucide": "1.25.0"
+  },
+  "devDependencies": {
+    "electron": "43.1.1",
+    "electron-builder": "26.0.12",
+    "esbuild": "0.28.1"
+  },
+  "build": {
+    "appId": "com.assetpulse.desktop",
+    "productName": "资产脉搏",
+    "asar": true,
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "AssetPulse-Setup-${version}-${arch}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "资产脉搏",
+      "installerLanguages": ["zh_CN", "en_US"],
+      "language": "2052"
+    },
+    "portable": {
+      "artifactName": "AssetPulse-Portable-${version}-${arch}.${ext}"
+    }
+  }
+}

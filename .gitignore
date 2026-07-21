@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+DerivedData/
+dist/
+*.xcuserstate
+
+Apps/Windows/node_modules/
+Apps/Windows/dist/
+Apps/Windows/release/
+Apps/Windows/electron-test.log
+
+finance.json
+finance.json.backup
+*.tmp

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>资产脉搏</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <img src="icon.png" alt="" class="brand-icon">
+          <div>
+            <strong>资产脉搏</strong>
+            <span>Asset Pulse</span>
+          </div>
+        </div>
+
+        <nav class="nav-list" aria-label="主导航">
+          <button class="nav-item active" type="button" data-view="dashboard">
+            <i data-lucide="chart-no-axes-combined"></i><span>资产总览</span>
+          </button>
+          <button class="nav-item" type="button" data-view="ledger">
+            <i data-lucide="list"></i><span>收支台账</span>
+          </button>
+        </nav>
+
+        <div class="running-status">
+          <span class="status-dot"></span>
+          <div><strong>实时计算中</strong><time id="sidebar-time">--:--:--</time></div>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div>
+            <h1 id="page-title">资产总览</h1>
+            <p id="current-date">--</p>
+          </div>
+          <div class="top-actions">
+            <span class="local-badge"><i data-lucide="hard-drive"></i>仅存本机</span>
+            <button class="button secondary" type="button" data-action="add">
+              <i data-lucide="plus"></i>记一笔
+            </button>
+            <button class="button primary" type="button" data-action="settings">
+              <i data-lucide="sliders-horizontal"></i>月度设置
+            </button>
+          </div>
+        </header>
+
+        <section id="dashboard-view" class="view active">
+          <div id="onboarding" class="onboarding hidden">
+            <i data-lucide="circle-dollar-sign" class="onboarding-icon"></i>
+            <div><strong>建立第一份资产快照</strong><span>当前还没有财务数据</span></div>
+            <div class="onboarding-actions">
+              <button class="button secondary" type="button" data-action="add">
+                <i data-lucide="plus"></i>记第一笔流水
+              </button>
+              <button class="button primary" type="button" data-action="settings">
+                <i data-lucide="sliders-horizontal"></i>设置月度数据
+              </button>
+            </div>
+          </div>
+
+          <div class="hero-grid">
+            <article class="panel balance-panel">
+              <div class="panel-heading"><span><i data-lucide="activity"></i>实时净资产</span><span class="live-dot"></span></div>
+              <strong id="live-balance" class="live-balance">¥0.0000</strong>
+              <div class="balance-details">
+                <div><span>资产</span><strong id="asset-value" class="positive">¥0.00</strong></div>
+                <div><span>负债</span><strong id="debt-value" class="negative">¥0.00</strong></div>
+                <div><span>每秒净变化</span><strong id="net-rate" class="signal">¥0.000000</strong></div>
+              </div>
+            </article>
+
+            <article class="panel month-panel">
+              <div class="panel-heading"><span><i data-lucide="calendar-days"></i>本月进度</span><strong id="month-percent">0.0%</strong></div>
+              <div class="progress-track"><span id="month-progress"></span></div>
+              <dl class="month-list">
+                <div><dt><span class="legend green"></span>连续收入</dt><dd id="accrued-income">¥0.00</dd></div>
+                <div><dt><span class="legend coral"></span>连续支出</dt><dd id="accrued-expense">¥0.00</dd></div>
+                <div><dt><span class="legend blue"></span>单笔净额</dt><dd id="ledger-net">¥0.00</dd></div>
+              </dl>
+            </article>
+          </div>
+
+          <div class="metric-grid">
+            <article class="metric-card"><i data-lucide="arrow-down-left" class="positive"></i><span>月度收入</span><strong id="monthly-income">¥0.00</strong><small id="income-rate">每秒 ¥0.000000</small></article>
+            <article class="metric-card"><i data-lucide="arrow-up-right" class="negative"></i><span>月度支出</span><strong id="monthly-expense">¥0.00</strong><small id="expense-rate">每秒 ¥0.000000</small></article>
+            <article class="metric-card"><i data-lucide="circle-equal" class="signal"></i><span>月度净流入</span><strong id="monthly-net">¥0.00</strong><small id="cashflow-status">现金流为正</small></article>
+            <article class="metric-card"><i data-lucide="list-ordered" class="gold"></i><span>本月单笔流水</span><strong id="monthly-count">0 笔</strong><small id="monthly-ledger-net">净额 ¥0.00</small></article>
+          </div>
+
+          <div class="chart-grid">
+            <article class="panel chart-panel wide">
+              <div class="section-heading"><div><h2>未来 6 个月</h2><p>按当前月度现金流预测</p></div></div>
+              <div class="chart-wrap"><canvas id="projection-chart"></canvas></div>
+            </article>
+            <article class="panel chart-panel">
+              <div class="section-heading"><div><h2>本月收支结构</h2><p>月度计划与单笔流水</p></div></div>
+              <div class="chart-wrap"><canvas id="composition-chart"></canvas></div>
+            </article>
+          </div>
+
+          <article class="panel recent-panel">
+            <div class="section-heading"><h2>最近流水</h2><span id="recent-count">最近 0 笔</span></div>
+            <div id="recent-list" class="recent-list"></div>
+          </article>
+        </section>
+
+        <section id="ledger-view" class="view">
+          <div class="ledger-summary">
+            <div><span>本月单笔收入</span><strong id="ledger-income-total" class="positive">¥0.00</strong></div>
+            <div><span>本月单笔支出</span><strong id="ledger-expense-total" class="negative">¥0.00</strong></div>
+            <div><span>本月单笔净额</span><strong id="ledger-net-total" class="signal">¥0.00</strong></div>
+          </div>
+
+          <div class="ledger-toolbar">
+            <label class="search-box"><i data-lucide="search"></i><input id="ledger-search" type="search" placeholder="搜索分类或备注"></label>
+            <div class="segmented" role="group" aria-label="流水类型">
+              <button type="button" class="active" data-filter="all">全部</button>
+              <button type="button" data-filter="income">收入</button>
+              <button type="button" data-filter="expense">支出</button>
+            </div>
+            <button id="delete-selected" class="icon-button danger" type="button" disabled title="删除选中流水"><i data-lucide="trash-2"></i></button>
+          </div>
+
+          <div class="table-panel">
+            <table>
+              <thead><tr><th class="check-cell"><input id="select-all" type="checkbox" aria-label="全选"></th><th>日期</th><th>类型</th><th>分类</th><th>备注</th><th class="amount-cell">金额</th></tr></thead>
+              <tbody id="ledger-body"></tbody>
+            </table>
+            <div id="ledger-empty" class="empty-state hidden"><i data-lucide="notebook-tabs"></i><strong>暂无流水</strong><span>点击“记一笔”添加第一条记录</span></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="settings-dialog">
+      <form id="settings-form" method="dialog">
+        <header><div><h2>月度财务设置</h2><p>更新当前资产快照</p></div><button class="icon-button" type="button" data-close title="关闭"><i data-lucide="x"></i></button></header>
+        <div class="form-body">
+          <label><span>月度收入</span><input id="settings-income" type="number" min="0" step="0.01" required></label>
+          <label><span>月度支出</span><input id="settings-expense" type="number" min="0" step="0.01" required></label>
+          <label><span>当前总存款 <small>负数为负债</small></span><input id="settings-balance" type="number" step="0.01" required></label>
+          <label><span>货币</span><select id="settings-currency"><option>CNY</option><option>USD</option><option>HKD</option><option>EUR</option><option>JPY</option><option>GBP</option></select></label>
+          <div class="rate-preview"><div><span>每秒收入</span><strong id="preview-income-rate">¥0.000000</strong></div><div><span>每秒支出</span><strong id="preview-expense-rate">¥0.000000</strong></div><div><span>每秒净变化</span><strong id="preview-net-rate">¥0.000000</strong></div></div>
+        </div>
+        <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="check"></i>保存设置</button></footer>
+      </form>
+    </dialog>
+
+    <dialog id="transaction-dialog">
+      <form id="transaction-form" method="dialog">
+        <header><div><h2>追加一笔收支</h2><p>记入资产台账</p></div><button class="icon-button" type="button" data-close title="关闭"><i data-lucide="x"></i></button></header>
+        <div class="form-body">
+          <div class="segmented transaction-kind"><button type="button" data-kind="income"><i data-lucide="arrow-down-left"></i>收入</button><button type="button" class="active" data-kind="expense"><i data-lucide="arrow-up-right"></i>支出</button></div>
+          <label><span>金额</span><input id="transaction-amount" type="number" min="0.01" step="0.01" required autofocus></label>
+          <label><span>分类</span><select id="transaction-category"></select></label>
+          <label><span>发生时间</span><input id="transaction-date" type="datetime-local" required></label>
+          <label><span>备注 <small>可选</small></span><input id="transaction-note" type="text" maxlength="100" placeholder="例如：午餐、工资到账"></label>
+        </div>
+        <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="check"></i>记入台账</button></footer>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

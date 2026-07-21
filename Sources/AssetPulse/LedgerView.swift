@@ -1,0 +1,186 @@
+import SwiftUI
+
+enum LedgerFilter: String, CaseIterable, Identifiable {
+    case all
+    case income
+    case expense
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "全部"
+        case .income: "收入"
+        case .expense: "支出"
+        }
+    }
+}
+
+struct LedgerView: View {
+    @EnvironmentObject private var store: FinanceStore
+    let now: Date
+
+    @State private var filter: LedgerFilter = .all
+    @State private var searchText = ""
+    @State private var selection = Set<UUID>()
+
+    private var filteredTransactions: [LedgerTransaction] {
+        store.snapshot.transactions.filter { transaction in
+            let kindMatches = filter == .all || transaction.kind.rawValue == filter.rawValue
+            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let searchMatches = query.isEmpty
+                || transaction.category.localizedCaseInsensitiveContains(query)
+                || transaction.note.localizedCaseInsensitiveContains(query)
+            return kindMatches && searchMatches
+        }
+    }
+
+    private var summary: MonthlyLedgerSummary {
+        store.ledgerSummary(containing: now)
+    }
+
+    private var currency: String { store.snapshot.currencyCode }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            summaryStrip
+            Divider()
+            table
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .navigationTitle("收支台账")
+        .searchable(text: $searchText, placement: .toolbar, prompt: "搜索分类或备注")
+        .onDeleteCommand(perform: deleteSelection)
+    }
+
+    private var header: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("收支台账")
+                    .font(.system(size: 26, weight: .semibold))
+                Text("共 \(store.snapshot.transactions.count) 笔记录")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Picker("筛选", selection: $filter) {
+                ForEach(LedgerFilter.allCases) { item in
+                    Text(item.title).tag(item)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 240)
+
+            Button(role: .destructive, action: deleteSelection) {
+                Image(systemName: "trash")
+            }
+            .disabled(selection.isEmpty)
+            .help("删除选中的流水")
+        }
+        .padding(24)
+    }
+
+    private var summaryStrip: some View {
+        HStack(spacing: 0) {
+            LedgerSummaryCell(
+                title: "本月单笔收入",
+                value: AppFormat.currency(summary.income, code: currency),
+                color: .assetGreen
+            )
+            Divider().frame(height: 40)
+            LedgerSummaryCell(
+                title: "本月单笔支出",
+                value: AppFormat.currency(summary.expense, code: currency),
+                color: .expenseCoral
+            )
+            Divider().frame(height: 40)
+            LedgerSummaryCell(
+                title: "本月单笔净额",
+                value: AppFormat.currency(summary.net, code: currency, signed: true),
+                color: summary.net >= 0 ? .signalBlue : .expenseCoral
+            )
+        }
+        .padding(.vertical, 12)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+    }
+
+    private var table: some View {
+        Table(filteredTransactions, selection: $selection) {
+            TableColumn("日期") { transaction in
+                Text(transaction.date, format: .dateTime.year().month().day())
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 110, ideal: 130)
+
+            TableColumn("类型") { transaction in
+                Label(transaction.kind.title, systemImage: transaction.kind.icon)
+                    .foregroundStyle(transaction.kind == .income ? Color.assetGreen : Color.expenseCoral)
+            }
+            .width(min: 80, ideal: 90)
+
+            TableColumn("分类") { transaction in
+                Text(transaction.category)
+                    .fontWeight(.medium)
+            }
+            .width(min: 100, ideal: 130)
+
+            TableColumn("备注") { transaction in
+                Text(transaction.note.isEmpty ? "-" : transaction.note)
+                    .foregroundStyle(transaction.note.isEmpty ? Color.secondary : Color.primary)
+                    .lineLimit(1)
+            }
+            .width(min: 180, ideal: 320)
+
+            TableColumn("金额") { transaction in
+                Text(AppFormat.currency(transaction.signedAmount, code: currency, signed: true))
+                    .font(.body.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(transaction.kind == .income ? Color.assetGreen : Color.expenseCoral)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 130, ideal: 160)
+        }
+        .overlay {
+            if filteredTransactions.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: searchText.isEmpty ? "list.bullet.rectangle" : "magnifyingglass")
+                        .font(.system(size: 28))
+                        .foregroundStyle(.tertiary)
+                    Text(searchText.isEmpty ? "暂无流水" : "没有匹配的流水")
+                        .font(.headline)
+                    Text(searchText.isEmpty ? "点击工具栏加号记入第一笔收支" : "尝试更换筛选条件或关键词")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func deleteSelection() {
+        store.deleteTransactions(ids: selection, at: now)
+        selection.removeAll()
+    }
+}
+
+private struct LedgerSummaryCell: View {
+    let title: String
+    let value: String
+    let color: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title3.monospacedDigit().weight(.semibold))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+    }
+}
