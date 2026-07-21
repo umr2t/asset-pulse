@@ -11,6 +11,40 @@ export function defaultSnapshot(now = new Date()) {
   };
 }
 
+export function tutorialSnapshot(now = new Date()) {
+  const shifted = (days, hours = 0) => {
+    const result = new Date(now);
+    result.setDate(result.getDate() + days);
+    result.setHours(result.getHours() + hours);
+    return result;
+  };
+  const weeklyStart = shifted(2, 1);
+
+  return normalizeSnapshot({
+    version: 4,
+    monthlyIncome: 25_000,
+    monthlyExpense: 12_800,
+    annualReturnRate: 0.045,
+    balanceBase: 286_500,
+    balanceAnchor: now.toISOString(),
+    currencyCode: 'CNY',
+    transactions: [
+      { id: 'tutorial-coffee-3', kind: 'expense', amount: 18, category: '餐饮', note: '咖啡', date: shifted(-3), isScheduled: false },
+      { id: 'tutorial-shopping', kind: 'expense', amount: 368, category: '购物', note: '生活用品', date: shifted(-1, -2), isScheduled: false },
+      { id: 'tutorial-coffee-2', kind: 'expense', amount: 18, category: '餐饮', note: '咖啡', date: shifted(-10), isScheduled: false },
+      { id: 'tutorial-side-job', kind: 'income', amount: 4_200, category: '副业', note: '设计项目结款', date: shifted(-12), isScheduled: false },
+      { id: 'tutorial-coffee-1', kind: 'expense', amount: 18, category: '餐饮', note: '咖啡', date: shifted(-17), isScheduled: false },
+      { id: 'tutorial-rent', kind: 'expense', amount: 5_500, category: '居住', note: '房租', date: shifted(5, 1), isScheduled: true, scheduleRecurrence: 'monthly' },
+      {
+        id: 'tutorial-commute', kind: 'expense', amount: 120, category: '交通', note: '通勤',
+        date: weeklyStart, isScheduled: true, scheduleRecurrence: 'weekly', scheduleWeekdays: [weeklyStart.getDay() + 1]
+      },
+      { id: 'tutorial-trip', kind: 'expense', amount: 26_000, category: '大额计划', note: '旅行预算', date: shifted(75), isScheduled: true, scheduleRecurrence: 'once' },
+      { id: 'tutorial-bonus', kind: 'income', amount: 30_000, category: '奖金', note: '年终奖', date: shifted(165), isScheduled: true, scheduleRecurrence: 'yearly' }
+    ]
+  }, now);
+}
+
 export function normalizeSnapshot(input, now = new Date()) {
   const fallback = defaultSnapshot(now);
   if (!input || typeof input !== 'object') return fallback;
@@ -346,6 +380,15 @@ export function projectedBalance(
     }
   }
   return projected;
+}
+
+export function projectedChangeOverDays(snapshot, days, now = new Date()) {
+  const horizonDays = Math.max(Math.trunc(Number(days) || 0), 0);
+  if (horizonDays === 0) return 0;
+
+  const target = new Date(now);
+  target.setDate(target.getDate() + horizonDays);
+  return projectedBalance(snapshot, target, now) - balanceAt(snapshot, now);
 }
 
 export function projectionSeries(snapshot, now = new Date(), endValue, stepDays = 3) {

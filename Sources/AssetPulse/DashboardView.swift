@@ -8,6 +8,7 @@ struct DashboardView: View {
     @State private var projectionDragAnchor: Date?
 
     let now: Date
+    let tutorialStep: TutorialStep?
     let onAddTransaction: () -> Void
     let onOpenSettings: () -> Void
 
@@ -30,7 +31,14 @@ struct DashboardView: View {
             calendar: calendar
         )
     }
-    private var remainingProjectedChange: Double { monthEndBalance - balance }
+    private var next30DayProjectedChange: Double {
+        FinancialEngine.projectedChange(
+            for: store.snapshot,
+            from: now,
+            overDays: 30,
+            calendar: calendar
+        )
+    }
     private var activeScheduledPlans: [LedgerTransaction] {
         store.snapshot.transactions.filter {
             $0.isScheduled && FinancialEngine.nextScheduledOccurrence(for: $0, after: now, calendar: calendar) != nil
@@ -138,9 +146,15 @@ struct DashboardView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Label("本地持久化", systemImage: "internaldrive.fill")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+            if store.isTutorialActive {
+                Label("教程示例数据", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.signalBlue)
+            } else {
+                Label("本地持久化", systemImage: "internaldrive.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -191,6 +205,7 @@ struct DashboardView: View {
             }
         }
         .panelStyle()
+        .tutorialHighlight(tutorialStep == .liveBalance)
     }
 
     private var monthPanel: some View {
@@ -212,9 +227,9 @@ struct DashboardView: View {
                 .minimumScaleFactor(0.72)
 
             MonthRow(
-                label: "剩余预计净变化",
-                value: AppFormat.currency(remainingProjectedChange, code: currency, signed: true),
-                color: remainingProjectedChange >= 0 ? .assetGreen : .expenseCoral
+                label: "未来 30 天预计净变化",
+                value: AppFormat.currency(next30DayProjectedChange, code: currency, signed: true),
+                color: next30DayProjectedChange >= 0 ? .assetGreen : .expenseCoral
             )
             MonthRow(
                 label: "本月待执行预约（\(remainingMonthScheduledOccurrences.count) 笔）",
@@ -228,6 +243,7 @@ struct DashboardView: View {
             )
         }
         .panelStyle()
+        .tutorialHighlight(tutorialStep == .monthOutlook)
     }
 
     private var metrics: some View {
@@ -450,6 +466,7 @@ struct DashboardView: View {
             .frame(height: 230)
         }
         .panelStyle()
+        .tutorialHighlight(tutorialStep == .forecast)
     }
 
     private var compositionChart: some View {

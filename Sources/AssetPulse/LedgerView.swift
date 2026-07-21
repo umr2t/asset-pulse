@@ -19,6 +19,7 @@ enum LedgerFilter: String, CaseIterable, Identifiable {
 struct LedgerView: View {
     @EnvironmentObject private var store: FinanceStore
     let now: Date
+    let tutorialStep: TutorialStep?
 
     @State private var filter: LedgerFilter = .all
     @State private var searchText = ""
@@ -168,6 +169,7 @@ struct LedgerView: View {
             }
             .width(min: 130, ideal: 160)
         }
+        .tutorialHighlight(tutorialStep == .ledger)
         .overlay {
             if filteredTransactions.isEmpty {
                 VStack(spacing: 10) {

@@ -6,20 +6,26 @@ import WidgetKit
 final class FinanceStore: ObservableObject {
     @Published private(set) var snapshot: FinanceSnapshot
     @Published private(set) var persistenceError: String?
+    @Published private(set) var isTutorialActive = false
 
     private let fileURL: URL
+    private var userSnapshot: FinanceSnapshot
     private static let widgetKind = "com.local.assetpulse.net-worth"
     private static let appGroupIdentifier = "group.com.local.assetpulse"
 
     init(fileURL: URL = FinanceStore.defaultFileURL()) {
         self.fileURL = fileURL
-
+        let initialSnapshot: FinanceSnapshot
+        var initialError: String?
         do {
-            self.snapshot = try FinanceStore.load(from: fileURL)
+            initialSnapshot = try FinanceStore.load(from: fileURL)
         } catch {
-            self.snapshot = FinanceSnapshot()
-            self.persistenceError = "读取本地数据失败：\(error.localizedDescription)"
+            initialSnapshot = FinanceSnapshot()
+            initialError = "读取本地数据失败：\(error.localizedDescription)"
         }
+        self.snapshot = initialSnapshot
+        self.userSnapshot = initialSnapshot
+        self.persistenceError = initialError
 
         syncWidgetSnapshot()
     }
@@ -57,6 +63,7 @@ final class FinanceStore: ObservableObject {
         currencyCode: String,
         at date: Date = Date()
     ) {
+        guard !isTutorialActive else { return }
         snapshot.monthlyIncome = max(monthlyIncome, 0)
         snapshot.monthlyExpense = max(monthlyExpense, 0)
         snapshot.annualReturnRate = min(max(annualReturnRate, -0.99), 10)
@@ -74,7 +81,7 @@ final class FinanceStore: ObservableObject {
         note: String,
         recordedAt date: Date = Date()
     ) {
-        guard amount > 0 else { return }
+        guard !isTutorialActive, amount > 0 else { return }
         settle(at: date)
 
         let transaction = LedgerTransaction(
@@ -100,7 +107,7 @@ final class FinanceStore: ObservableObject {
         weekdays: [Int],
         recordedAt date: Date = Date()
     ) {
-        guard amount > 0, startDate > date else { return }
+        guard !isTutorialActive, amount > 0, startDate > date else { return }
         settle(at: date)
         snapshot.transactions.append(
             LedgerTransaction(
@@ -119,7 +126,7 @@ final class FinanceStore: ObservableObject {
     }
 
     func deleteTransactions(ids: Set<UUID>, at date: Date = Date()) {
-        guard !ids.isEmpty else { return }
+        guard !isTutorialActive, !ids.isEmpty else { return }
         let removedEffect = snapshot.transactions
             .filter { ids.contains($0.id) }
             .reduce(0) { total, transaction in
@@ -170,12 +177,27 @@ final class FinanceStore: ObservableObject {
         persistenceError = nil
     }
 
+    func beginTutorial(at date: Date = Date()) {
+        guard !isTutorialActive else { return }
+        userSnapshot = snapshot
+        snapshot = .tutorialSample(at: date)
+        isTutorialActive = true
+    }
+
+    func endTutorial() {
+        guard isTutorialActive else { return }
+        snapshot = userSnapshot
+        isTutorialActive = false
+        syncWidgetSnapshot()
+    }
+
     private func settle(at date: Date) {
         snapshot.balanceBase = balance(at: date)
         snapshot.balanceAnchor = date
     }
 
     private func persist() {
+        guard !isTutorialActive else { return }
         do {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(),
@@ -185,6 +207,7 @@ final class FinanceStore: ObservableObject {
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(snapshot).write(to: fileURL, options: .atomic)
+            userSnapshot = snapshot
             syncWidgetSnapshot()
         } catch {
             persistenceError = "保存本地数据失败：\(error.localizedDescription)"
@@ -197,7 +220,8 @@ final class FinanceStore: ObservableObject {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(snapshot) else { return }
+        let widgetSnapshot = isTutorialActive ? userSnapshot : snapshot
+        guard let data = try? encoder.encode(widgetSnapshot) else { return }
 
         let localURL = fileURL.deletingLastPathComponent().appendingPathComponent("widget-finance.json")
         try? data.write(to: localURL, options: .atomic)

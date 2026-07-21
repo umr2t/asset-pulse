@@ -8,10 +8,12 @@ import {
   deleteTransactions,
   normalizeSnapshot,
   projectedBalance,
+  projectedChangeOverDays,
   projections,
   recurringLedgerPatterns,
   recurringAccrual,
   scheduledOccurrences,
+  tutorialSnapshot,
   updateConfiguration
 } from '../src/finance.mjs';
 
@@ -38,6 +40,25 @@ test('migrates legacy snapshots without forecast settings', () => {
   }, now);
   assert.equal(migrated.version, 4);
   assert.equal(migrated.annualReturnRate, 0);
+});
+
+test('builds tutorial data independently from the user snapshot', () => {
+  const now = new Date(2026, 6, 21, 12);
+  const user = updateConfiguration(defaultSnapshot(now), {
+    monthlyIncome: 8_000,
+    monthlyExpense: 3_000,
+    currentBalance: 50_000,
+    currencyCode: 'CNY'
+  }, now);
+  const originalUser = structuredClone(user);
+  const tutorial = tutorialSnapshot(now);
+
+  assert.equal(tutorial.monthlyIncome, 25_000);
+  assert.ok(tutorial.transactions.some((item) => item.isScheduled));
+  assert.ok(recurringLedgerPatterns(tutorial, now).some((item) => item.note === '咖啡'));
+  tutorial.balanceBase = 0;
+  tutorial.transactions[0].amount = 999_999;
+  assert.deepEqual(user, originalUser);
 });
 
 test('updates configuration and handles debt balances', () => {
@@ -84,6 +105,26 @@ test('builds a long-range monthly projection for interactive navigation', () => 
   assert.equal(forecast.length, 361);
   assert.equal(forecast[0].balance, 100_000);
   assert.ok(forecast.at(-1).balance > forecast[0].balance);
+});
+
+test('keeps the projected-change window at a rolling 30 days', () => {
+  const now = new Date(2026, 0, 30, 12);
+  const snapshot = updateConfiguration(defaultSnapshot(now), {
+    monthlyIncome: 31_000,
+    monthlyExpense: 0,
+    annualReturnRate: 0,
+    currentBalance: 100_000,
+    currencyCode: 'CNY'
+  }, now);
+  const oneSecondLater = new Date(now.getTime() + 1_000);
+
+  assert.ok(Math.abs(projectedChangeOverDays(snapshot, 30, now) - 33_000) < 0.0001);
+  assert.ok(
+    Math.abs(
+      projectedChangeOverDays(snapshot, 30, oneSecondLater)
+        - projectedChangeOverDays(snapshot, 30, now)
+    ) < 0.0001
+  );
 });
 
 test('uses annual return in forecasts', () => {

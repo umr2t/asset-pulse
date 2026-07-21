@@ -93,6 +93,45 @@ let longRangeProjection = FinancialEngine.projections(
 require(longRangeProjection.count == 361, "360-month projection")
 require((longRangeProjection.last?.balance ?? 0) > longRangeProjection[0].balance, "projection trend")
 
+let rollingStart = calendar.date(from: DateComponents(year: 2026, month: 1, day: 30, hour: 12))!
+let rollingSnapshot = FinanceSnapshot(
+    monthlyIncome: 31_000,
+    monthlyExpense: 0,
+    balanceBase: 100_000,
+    balanceAnchor: rollingStart
+)
+let rollingChange = FinancialEngine.projectedChange(
+    for: rollingSnapshot,
+    from: rollingStart,
+    overDays: 30,
+    calendar: calendar
+)
+let rollingChangeOneSecondLater = FinancialEngine.projectedChange(
+    for: rollingSnapshot,
+    from: rollingStart.addingTimeInterval(1),
+    overDays: 30,
+    calendar: calendar
+)
+require(abs(rollingChange - 33_000) < 0.0001, "rolling 30-day projected change")
+require(abs(rollingChangeOneSecondLater - rollingChange) < 0.0001, "rolling forecast window does not shrink")
+
+let userSnapshotBeforeTutorial = FinanceSnapshot(
+    monthlyIncome: 8_000,
+    monthlyExpense: 3_000,
+    balanceBase: 50_000,
+    balanceAnchor: januaryStart
+)
+var tutorialSnapshot = FinanceSnapshot.tutorialSample(at: januaryStart, calendar: calendar)
+require(tutorialSnapshot.monthlyIncome == 25_000, "tutorial sample monthly income")
+require(tutorialSnapshot.transactions.contains(where: \.isScheduled), "tutorial sample schedules")
+require(
+    FinancialEngine.recurringLedgerPatterns(for: tutorialSnapshot, at: januaryStart, calendar: calendar)
+        .contains { $0.note == "咖啡" },
+    "tutorial sample learned pattern"
+)
+tutorialSnapshot.balanceBase = 0
+require(userSnapshotBeforeTutorial.balanceBase == 50_000, "tutorial sample is independent from user data")
+
 let oneYearLater = calendar.date(byAdding: .year, value: 1, to: januaryStart)!
 let returnSnapshot = FinanceSnapshot(
     monthlyIncome: 20_000,
@@ -277,4 +316,4 @@ require(
     "month-end schedules stay anchored"
 )
 
-print("AssetPulse self-test passed: accrual, migration, pattern fitting, investment forecast, recurring scheduling, and long-range projection")
+print("AssetPulse self-test passed: accrual, migration, tutorial isolation, rolling forecast, pattern fitting, investment forecast, recurring scheduling, and long-range projection")

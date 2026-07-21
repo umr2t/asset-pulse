@@ -5,6 +5,7 @@ const path = require('node:path');
 const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024;
 
 function dataFile() {
+  if (process.env.ASSET_PULSE_DATA_FILE) return path.resolve(process.env.ASSET_PULSE_DATA_FILE);
   return path.join(app.getPath('userData'), 'finance.json');
 }
 

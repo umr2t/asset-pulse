@@ -10,6 +10,7 @@ import {
   ledgerSummary,
   normalizeSnapshot,
   projectedBalance,
+  projectedChangeOverDays,
   projectionSeries,
   recurringLedgerPatterns,
   nextScheduledOccurrence,
@@ -17,6 +18,7 @@ import {
   scheduledOccurrences,
   scheduledOccurrencesForTransaction,
   secondsInMonth,
+  tutorialSnapshot,
   updateConfiguration
 } from '../finance.mjs';
 
@@ -28,6 +30,7 @@ const projectionMaximumMonths = 360;
 const millisecondsPerDay = 86_400_000;
 
 let snapshot = defaultSnapshot();
+let userSnapshot = defaultSnapshot();
 let now = new Date();
 let ledgerFilter = 'all';
 let transactionKind = 'expense';
@@ -39,6 +42,44 @@ let compositionChart;
 let toastTimer;
 let projectionAnchorDate = new Date();
 let projectionMaximumDays = 1;
+let tutorialActive = false;
+let tutorialStepIndex = -1;
+
+const tutorialStorageKey = 'asset-pulse-tutorial-completed-v1';
+const tutorialSteps = [
+  {
+    target: '.balance-panel', view: 'dashboard', title: '从实时净资产开始',
+    detail: '这里按真实月份长度每秒结算资产。下方同时展示资产、负债和每秒净变化。当前看到的全部是教程示例。'
+  },
+  {
+    target: '.month-panel', view: 'dashboard', title: '看清未来 30 天',
+    detail: '月底余额与滚动 30 天净变化会综合月度计划、预约流水、历史规律和投资收益，不会因月底临近而机械缩小。'
+  },
+  {
+    target: '.top-actions [data-action="settings"]', view: 'dashboard', title: '建立你的资产基线',
+    detail: '先填写月度收入、月度支出、当前存款和投资年化收益。负数存款会自然显示为负债。'
+  },
+  {
+    target: '.top-actions [data-action="add"]', view: 'dashboard', title: '发生后，立即记一笔',
+    detail: '已经发生的收入或支出直接记入当前时间，余额、台账和预测会立即同步校正。'
+  },
+  {
+    target: '.top-actions [data-action="schedule"]', view: 'dashboard', title: '发生前，先预约',
+    detail: '未来的大额计划可预约一次；房租、工资或通勤可设置每天、每周多选星期、每月或每年重复。'
+  },
+  {
+    target: '.chart-panel.wide', view: 'dashboard', title: '拖动时间，观察决定',
+    detail: '预测图可拖动、放大和缩小，最长查看未来 30 年。示例中的旅行、房租和奖金会在发生日改变曲线。'
+  },
+  {
+    target: '#ledger-view .table-panel', view: 'ledger', title: '每一笔都有清楚去向',
+    detail: '台账区分已入账与待发生，支持搜索、筛选和删除；重复的咖啡等流水还会被识别为后续预测规律。'
+  },
+  {
+    target: '.top-actions [data-action="tutorial"]', view: 'dashboard', title: '示例与你的数据完全独立',
+    detail: '教程从不写入账本。结束后会恢复你原来的数据，首次使用则回到干净账本；以后可随时点击“教程”重看。'
+  }
+];
 
 const byId = (id) => document.getElementById(id);
 const refreshIcons = () => createIcons({ icons });
@@ -106,7 +147,7 @@ function renderLive() {
   const monthEndDay = Date.UTC(now.getFullYear(), now.getMonth() + 1, 1);
   const daysUntilMonthEnd = Math.max(Math.round((monthEndDay - todayDay) / 86_400_000), 0);
   const monthEndBalance = projectedBalance(snapshot, monthEnd, now);
-  const remainingProjectedChange = monthEndBalance - balance;
+  const next30DayProjectedChange = projectedChangeOverDays(snapshot, 30, now);
 
   byId('sidebar-time').textContent = now.toLocaleTimeString('zh-CN', { hour12: false });
   byId('current-date').textContent = now.toLocaleString('zh-CN', {
@@ -122,8 +163,8 @@ function renderLive() {
   byId('month-end-days').textContent = `${daysUntilMonthEnd} 天后`;
   byId('month-end-balance').textContent = money(monthEndBalance, 4);
   byId('month-end-balance').className = `month-end-balance ${monthEndBalance >= 0 ? '' : 'negative'}`;
-  byId('remaining-projected-change').textContent = money(remainingProjectedChange, 2, true);
-  byId('remaining-projected-change').className = remainingProjectedChange >= 0 ? 'positive' : 'negative';
+  byId('next-30-day-projected-change').textContent = money(next30DayProjectedChange, 2, true);
+  byId('next-30-day-projected-change').className = next30DayProjectedChange >= 0 ? 'positive' : 'negative';
   byId('future-scheduled-label').textContent = `本月待执行预约（${futureScheduled.length} 笔）`;
   byId('future-scheduled-net').textContent = money(futureScheduledNet, 2, true);
   byId('future-scheduled-net').className = futureScheduledNet >= 0 ? 'signal' : 'negative';
@@ -446,8 +487,10 @@ function renderAll() {
 }
 
 async function persist(message = '已保存到本机') {
+  if (tutorialActive) return;
   try {
     await window.assetPulse.save(snapshot);
+    userSnapshot = structuredClone(snapshot);
     showToast(message);
   } catch (error) {
     showToast(`保存失败：${error.message}`);
@@ -460,6 +503,92 @@ function showToast(message) {
   toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+}
+
+function positionTutorial() {
+  if (!tutorialActive) return;
+  const step = tutorialSteps[tutorialStepIndex];
+  const target = document.querySelector(step.target);
+  if (!target) return;
+
+  const rect = target.getBoundingClientRect();
+  const padding = 7;
+  const highlight = byId('tutorial-highlight');
+  highlight.style.left = `${Math.max(rect.left - padding, 4)}px`;
+  highlight.style.top = `${Math.max(rect.top - padding, 4)}px`;
+  highlight.style.width = `${Math.min(rect.width + padding * 2, window.innerWidth - 8)}px`;
+  highlight.style.height = `${Math.min(rect.height + padding * 2, window.innerHeight - 8)}px`;
+
+  const card = byId('tutorial-card');
+  const cardWidth = card.offsetWidth;
+  const cardHeight = card.offsetHeight;
+  const gap = 18;
+  let top = rect.bottom + gap;
+  if (top + cardHeight > window.innerHeight - 18) top = rect.top - cardHeight - gap;
+  if (top < 18) top = window.innerHeight - cardHeight - 22;
+  let left = Math.min(Math.max(rect.left, 18), window.innerWidth - cardWidth - 18);
+  if (rect.width > window.innerWidth * 0.62) left = window.innerWidth - cardWidth - 24;
+  card.style.top = `${Math.max(top, 18)}px`;
+  card.style.left = `${Math.max(left, 18)}px`;
+}
+
+function showTutorialStep() {
+  const step = tutorialSteps[tutorialStepIndex];
+  if (!step) return;
+  switchView(step.view);
+  byId('tutorial-title').textContent = step.title;
+  byId('tutorial-detail').textContent = step.detail;
+  byId('tutorial-counter').textContent = `${tutorialStepIndex + 1} / ${tutorialSteps.length}`;
+  byId('tutorial-progress').innerHTML = tutorialSteps
+    .map((_, index) => `<span class="${index <= tutorialStepIndex ? 'active' : ''}"></span>`)
+    .join('');
+  byId('tutorial-previous').disabled = tutorialStepIndex === 0;
+  byId('tutorial-next').innerHTML = tutorialStepIndex === tutorialSteps.length - 1
+    ? '<span>开始使用</span><i data-lucide="check"></i>'
+    : '<span>下一步</span><i data-lucide="chevron-right"></i>';
+  refreshIcons();
+
+  requestAnimationFrame(() => {
+    const target = document.querySelector(step.target);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    setTimeout(positionTutorial, 240);
+  });
+}
+
+function startTutorial() {
+  document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
+  if (!tutorialActive) userSnapshot = structuredClone(snapshot);
+  snapshot = tutorialSnapshot(new Date());
+  tutorialActive = true;
+  tutorialStepIndex = 0;
+  selectedTransactions.clear();
+  projectionAnchorDate = new Date();
+  byId('tutorial-layer').classList.remove('hidden');
+  renderAll();
+  showTutorialStep();
+}
+
+function finishTutorial() {
+  if (!tutorialActive) return;
+  snapshot = structuredClone(userSnapshot);
+  tutorialActive = false;
+  tutorialStepIndex = -1;
+  localStorage.setItem(tutorialStorageKey, 'true');
+  byId('tutorial-layer').classList.add('hidden');
+  switchView('dashboard');
+  renderAll();
+  showToast('教程已结束，已切换回你的账本');
+}
+
+function moveTutorial(offset) {
+  const nextIndex = tutorialStepIndex + offset;
+  if (nextIndex >= tutorialSteps.length) {
+    finishTutorial();
+    return;
+  }
+  if (nextIndex < 0) return;
+  tutorialStepIndex = nextIndex;
+  showTutorialStep();
 }
 
 function switchView(view) {
@@ -561,6 +690,12 @@ function bindEvents() {
   document.querySelectorAll('[data-action="settings"]').forEach((button) => button.addEventListener('click', openSettings));
   document.querySelectorAll('[data-action="add"]').forEach((button) => button.addEventListener('click', openTransaction));
   document.querySelectorAll('[data-action="schedule"]').forEach((button) => button.addEventListener('click', openSchedule));
+  document.querySelectorAll('[data-action="tutorial"]').forEach((button) => button.addEventListener('click', startTutorial));
+  byId('tutorial-exit').addEventListener('click', finishTutorial);
+  byId('tutorial-previous').addEventListener('click', () => moveTutorial(-1));
+  byId('tutorial-next').addEventListener('click', () => moveTutorial(1));
+  window.addEventListener('resize', positionTutorial);
+  document.querySelector('.workspace').addEventListener('scroll', positionTutorial, { passive: true });
   document.querySelectorAll('dialog [data-close]').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));
   document.querySelectorAll('[data-chart-action]').forEach((button) => button.addEventListener('click', () => {
     if (!projectionChart) return;
@@ -682,9 +817,14 @@ async function initialize() {
     snapshot = defaultSnapshot();
     showToast(`读取失败：${error.message}`);
   }
+  userSnapshot = structuredClone(snapshot);
   bindEvents();
   renderAll();
   refreshIcons();
+  if (window.assetPulse.forceTutorial
+    || (!window.assetPulse.skipTutorial && localStorage.getItem(tutorialStorageKey) !== 'true')) {
+    startTutorial();
+  }
   setInterval(() => {
     const previousNow = now;
     renderLive();

@@ -176,6 +176,103 @@ struct FinanceSnapshot: Codable, Equatable {
     }
 }
 
+extension FinanceSnapshot {
+    static func tutorialSample(
+        at date: Date,
+        calendar: Calendar = .autoupdatingCurrent
+    ) -> FinanceSnapshot {
+        func shifted(days: Int, hours: Int = 0) -> Date {
+            let day = calendar.date(byAdding: .day, value: days, to: date) ?? date
+            return calendar.date(byAdding: .hour, value: hours, to: day) ?? day
+        }
+
+        let weeklyStart = shifted(days: 2, hours: 1)
+        let transactions = [
+            LedgerTransaction(
+                kind: .expense,
+                amount: 18,
+                category: "餐饮",
+                note: "咖啡",
+                date: shifted(days: -3)
+            ),
+            LedgerTransaction(
+                kind: .expense,
+                amount: 368,
+                category: "购物",
+                note: "生活用品",
+                date: shifted(days: -1, hours: -2)
+            ),
+            LedgerTransaction(
+                kind: .expense,
+                amount: 18,
+                category: "餐饮",
+                note: "咖啡",
+                date: shifted(days: -10)
+            ),
+            LedgerTransaction(
+                kind: .income,
+                amount: 4_200,
+                category: "副业",
+                note: "设计项目结款",
+                date: shifted(days: -12)
+            ),
+            LedgerTransaction(
+                kind: .expense,
+                amount: 18,
+                category: "餐饮",
+                note: "咖啡",
+                date: shifted(days: -17)
+            ),
+            LedgerTransaction(
+                kind: .expense,
+                amount: 5_500,
+                category: "居住",
+                note: "房租",
+                date: shifted(days: 5, hours: 1),
+                isScheduled: true,
+                scheduleRecurrence: .monthly
+            ),
+            LedgerTransaction(
+                kind: .expense,
+                amount: 120,
+                category: "交通",
+                note: "通勤",
+                date: weeklyStart,
+                isScheduled: true,
+                scheduleRecurrence: .weekly,
+                scheduleWeekdays: [calendar.component(.weekday, from: weeklyStart)]
+            ),
+            LedgerTransaction(
+                kind: .expense,
+                amount: 26_000,
+                category: "大额计划",
+                note: "旅行预算",
+                date: shifted(days: 75),
+                isScheduled: true
+            ),
+            LedgerTransaction(
+                kind: .income,
+                amount: 30_000,
+                category: "奖金",
+                note: "年终奖",
+                date: shifted(days: 165),
+                isScheduled: true,
+                scheduleRecurrence: .yearly
+            )
+        ].sorted { $0.date > $1.date }
+
+        return FinanceSnapshot(
+            monthlyIncome: 25_000,
+            monthlyExpense: 12_800,
+            annualReturnRate: 0.045,
+            balanceBase: 286_500,
+            balanceAnchor: date,
+            currencyCode: "CNY",
+            transactions: transactions
+        )
+    }
+}
+
 struct ProjectionPoint: Identifiable {
     let date: Date
     let balance: Double
@@ -523,6 +620,24 @@ enum FinancialEngine {
             patterns: patterns,
             calendar: calendar
         )
+    }
+
+    static func projectedChange(
+        for snapshot: FinanceSnapshot,
+        from forecastDate: Date,
+        overDays days: Int,
+        calendar: Calendar = .autoupdatingCurrent
+    ) -> Double {
+        guard days > 0,
+              let targetDate = calendar.date(byAdding: .day, value: days, to: forecastDate)
+        else { return 0 }
+
+        return projectedBalance(
+            for: snapshot,
+            from: forecastDate,
+            to: targetDate,
+            calendar: calendar
+        ) - balance(for: snapshot, at: forecastDate, calendar: calendar)
     }
 
     private static func projectedBalance(

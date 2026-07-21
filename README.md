@@ -44,9 +44,9 @@
 
 | 平台 | 推荐文件 | 支持范围 |
 | --- | --- | --- |
-| macOS | `AssetPulse-macOS-1.2.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
-| Windows | `AssetPulse-Setup-1.2.0-x64.exe` | Windows 10/11 64 位安装版 |
-| Windows 免安装 | `AssetPulse-Portable-1.2.0-x64.exe` | 下载后直接运行 |
+| macOS | `AssetPulse-macOS-1.3.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
+| Windows | `AssetPulse-Setup-1.3.0-x64.exe` | Windows 10/11 64 位安装版 |
+| Windows 免安装 | `AssetPulse-Portable-1.3.0-x64.exe` | 下载后直接运行 |
 
 > 安装包目前没有商业代码签名证书，Windows SmartScreen 或 macOS Gatekeeper 可能在首次打开时提示风险。请只从本仓库 Releases 下载，并使用发布页中的 `SHA256.txt` 核对文件完整性。
 
@@ -76,15 +76,24 @@
 
 现金流图支持拖动、滚轮、触控板与按钮缩放。采样点密度会随可见范围自动调整，短期保留细节，长期减少噪声；纵轴也会根据当前窗口重新留白，不让末端数据贴住边界。
 
+### 5. 第一次打开，也不需要猜下一步
+
+首次启动会进入一套 8 步交互教程，用动态示例数据逐项高亮实时净资产、30 天展望、月度设置、即时记账、周期预约、预测图和台账。完成教程后，首次用户会回到干净账本；已有用户重看后会原样回到自己的数据。
+
+教程示例只存在于临时快照中，不写入财务文件，也不会同步到 macOS 桌面小组件。顶部的“教程”按钮始终保留，忘记某个功能时可以随时再看。
+
+![首次启动教程会用独立示例数据逐步高亮核心功能](docs/images/windows-tutorial.png)
+
 ## 核心能力
 
 | 能力 | 你会得到什么 |
 | --- | --- |
+| 交互式新手教程 | 首次启动用独立示例数据逐步高亮完整工作流，结束后恢复干净或原有账本，支持随时重看 |
 | 实时资产负债表 | 正数显示净资产，负数自然显示净负债，关闭应用后仍连续结算 |
 | 月度财务设置 | 管理收入、支出、余额、投资年化收益与六种常用货币 |
 | 实时与预约流水 | 普通记账自动记录当前时间；预约支持单次、每天、每周多选星期、每月和每年，到期自动入账 |
 | 清晰台账 | 搜索、收入/支出筛选、待发生状态、批量选择与删除 |
-| 月底资产预估 | 查看月底预计余额、剩余预计变化、本月待执行预约净额与收益参数 |
+| 月底资产预估 | 查看月底预计余额、未来 30 天预计净变化、本月待执行预约净额与收益参数 |
 | 交互现金流预测 | 任意拖动和缩放，预约事件以独立标记显示，最长覆盖 30 年 |
 | macOS 桌面小组件 | 小号/中号组件显示净资产、现金流速度和下一笔预约账 |
 | 本地持久化 | JSON 原子写入；Windows 额外保留本地备份，不依赖云服务 |
@@ -170,6 +179,8 @@ pnpm dist:win
 **Asset Pulse is a private, real-time personal balance sheet for macOS and Windows.** It shows your current net worth moving every second, then helps you explore where today's cash-flow habits and tomorrow's major plans may lead.
 
 Unlike a ledger that only looks backward, Asset Pulse starts from the live balance shaped by every recorded transaction and fits repeated entries into daily, weekly, biweekly, monthly, quarterly, or yearly patterns. It then combines those learned patterns with recurring monthly cash flow, an optional investment return rate, and scheduled future transactions. A planned home purchase or annual bonus appears in the forecast today, stays out of live net worth until its due time, and is applied automatically when that time arrives.
+
+The first launch opens an eight-step highlighted walkthrough backed by a realistic, fully isolated example snapshot. Finishing the tutorial restores a clean first-use ledger or the user's existing data, and the walkthrough can be replayed at any time.
 
 The forecast can be dragged and zoomed from one month to 30 years. Sampling density and vertical padding adapt to the visible range, so both short-term details and long-term direction remain readable. The macOS build also includes small and medium WidgetKit desktop widgets for glanceable net worth, cash-flow speed, and the next scheduled entry.
 

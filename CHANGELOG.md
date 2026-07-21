@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0 - 2026-07-21
+
+### Added
+
+- An eight-step first-run walkthrough with realistic example data and highlighted controls.
+- A persistent tutorial entry so the walkthrough can be replayed at any time.
+- Complete isolation between tutorial examples, the user's local ledger, and the macOS widget snapshot.
+
+### Fixed
+
+- Replaced the shrinking month-end remainder metric with a rolling 30-day projected net change.
+- Kept the forecast window fixed at 30 days while preserving scheduled entries, learned ledger patterns, and investment returns.
+
 ## 1.2.0 - 2026-07-21
 
 ### Added

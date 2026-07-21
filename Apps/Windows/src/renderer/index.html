@@ -40,6 +40,9 @@
             <p id="current-date">--</p>
           </div>
           <div class="top-actions">
+            <button class="button secondary tutorial-trigger" type="button" data-action="tutorial">
+              <i data-lucide="circle-help"></i>教程
+            </button>
             <span class="local-badge"><i data-lucide="hard-drive"></i>仅存本机</span>
             <button class="button secondary" type="button" data-action="add">
               <i data-lucide="plus"></i>记一笔
@@ -82,7 +85,7 @@
               <div class="panel-heading"><span><i data-lucide="calendar-clock"></i><span id="month-end-title">月底预计净资产</span></span><strong id="month-end-days">0 天后</strong></div>
               <strong id="month-end-balance" class="month-end-balance">¥0.0000</strong>
               <dl class="month-list">
-                <div><dt><span class="legend green"></span>剩余预计净变化</dt><dd id="remaining-projected-change">¥0.00</dd></div>
+                <div><dt><span class="legend green"></span>未来 30 天预计净变化</dt><dd id="next-30-day-projected-change">¥0.00</dd></div>
                 <div><dt><span class="legend blue"></span><span id="future-scheduled-label">本月待执行预约（0 笔）</span></dt><dd id="future-scheduled-net">¥0.00</dd></div>
                 <div><dt><span class="legend gold-dot"></span>投资年化收益</dt><dd id="annual-return-rate">0.00%</dd></div>
               </dl>
@@ -201,6 +204,27 @@
         <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="calendar-check"></i><span>创建预约</span></button></footer>
       </form>
     </dialog>
+
+    <div id="tutorial-layer" class="tutorial-layer hidden" aria-live="polite">
+      <div class="tutorial-blocker"></div>
+      <div id="tutorial-highlight" class="tutorial-highlight"></div>
+      <aside id="tutorial-card" class="tutorial-card" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+        <div class="tutorial-card-heading">
+          <span><i data-lucide="sparkles"></i>教程示例数据</span>
+          <strong id="tutorial-counter">1 / 8</strong>
+        </div>
+        <h2 id="tutorial-title">从实时净资产开始</h2>
+        <p id="tutorial-detail"></p>
+        <div id="tutorial-progress" class="tutorial-progress" aria-hidden="true"></div>
+        <footer>
+          <button id="tutorial-exit" class="tutorial-exit" type="button">退出教程</button>
+          <div>
+            <button id="tutorial-previous" class="button secondary" type="button"><i data-lucide="chevron-left"></i>上一步</button>
+            <button id="tutorial-next" class="button primary" type="button">下一步<i data-lucide="chevron-right"></i></button>
+          </div>
+        </footer>
+      </aside>
+    </div>
 
     <div id="toast" class="toast" role="status"></div>
     <script src="app.js"></script>
