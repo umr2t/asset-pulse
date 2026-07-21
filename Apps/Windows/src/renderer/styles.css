@@ -78,14 +78,13 @@ svg { width: 17px; height: 17px; stroke-width: 2; flex: none; }
 .balance-details span, .balance-details strong { display: block; }
 .balance-details span { color: var(--muted); font-size: 11px; }
 .balance-details strong { margin-top: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.progress-track { height: 8px; margin: 18px 0 16px; overflow: hidden; border-radius: 5px; background: #edf0f2; }
-.progress-track span { display: block; width: 0; height: 100%; background: var(--gold); transition: width .3s ease; }
+.month-end-balance { display: block; margin: 15px 0 16px; font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .month-list { display: grid; gap: 11px; margin: 0; }
 .month-list div { display: flex; align-items: center; justify-content: space-between; }
 .month-list dt { display: flex; align-items: center; gap: 7px; color: var(--muted); }
 .month-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .legend { width: 7px; height: 7px; border-radius: 50%; }
-.legend.green { background: var(--green); }.legend.coral { background: var(--coral); }.legend.blue { background: var(--blue); }
+.legend.green { background: var(--green); }.legend.coral { background: var(--coral); }.legend.blue { background: var(--blue); }.legend.gold-dot { background: var(--gold); }
 
 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .metric-card { min-width: 0; padding: 14px 15px; }
@@ -98,7 +97,13 @@ svg { width: 17px; height: 17px; stroke-width: 2; flex: none; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; }
 .section-heading h2 { margin: 0; font-size: 15px; }
 .section-heading p, .section-heading span { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+.chart-tools { display: flex; align-items: center; gap: 5px; }
+.chart-tools .chart-range { min-width: 142px; margin: 0 4px 0 0; text-align: right; font-variant-numeric: tabular-nums; }
+.chart-control { width: 30px; height: 30px; }
+.chart-control svg { width: 15px; height: 15px; }
 .chart-wrap { position: relative; height: 225px; margin-top: 12px; }
+#projection-chart { cursor: grab; }
+#projection-chart:active { cursor: grabbing; }
 .recent-panel { margin-top: 14px; }
 .recent-list { margin-top: 8px; }
 .transaction-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #edf0f2; }

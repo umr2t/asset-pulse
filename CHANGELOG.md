@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0 - 2026-07-21
+
+### Added
+
+- Draggable and zoomable cash-flow forecasts from one month up to 30 years.
+- Zoom in, zoom out, and reset controls on macOS and Windows.
+- A month-end net worth estimate with remaining planned cash flow and monthly totals.
+- Long-range projection regression tests on both platforms.
+
+### Changed
+
+- Replaced the calendar progress panel with information that supports monthly decisions.
+- Rescaled forecast axes around the visible range for clearer local trends.
+
 ## 1.0.0 - 2026-07-21
 
 ### Added

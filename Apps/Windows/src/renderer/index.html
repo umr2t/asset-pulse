@@ -76,12 +76,12 @@
             </article>
 
             <article class="panel month-panel">
-              <div class="panel-heading"><span><i data-lucide="calendar-days"></i>本月进度</span><strong id="month-percent">0.0%</strong></div>
-              <div class="progress-track"><span id="month-progress"></span></div>
+              <div class="panel-heading"><span><i data-lucide="calendar-clock"></i><span id="month-end-title">月底预计净资产</span></span><strong id="month-end-days">0 天后</strong></div>
+              <strong id="month-end-balance" class="month-end-balance">¥0.0000</strong>
               <dl class="month-list">
-                <div><dt><span class="legend green"></span>连续收入</dt><dd id="accrued-income">¥0.00</dd></div>
-                <div><dt><span class="legend coral"></span>连续支出</dt><dd id="accrued-expense">¥0.00</dd></div>
-                <div><dt><span class="legend blue"></span>单笔净额</dt><dd id="ledger-net">¥0.00</dd></div>
+                <div><dt><span class="legend green"></span>剩余计划净流入</dt><dd id="remaining-plan-net">¥0.00</dd></div>
+                <div><dt><span class="legend blue"></span>本月单笔净额</dt><dd id="month-ledger-net">¥0.00</dd></div>
+                <div><dt><span class="legend gold-dot"></span>本月预计净流入</dt><dd id="month-total-net">¥0.00</dd></div>
               </dl>
             </article>
           </div>
@@ -95,7 +95,15 @@
 
           <div class="chart-grid">
             <article class="panel chart-panel wide">
-              <div class="section-heading"><div><h2>未来 6 个月</h2><p>按当前月度现金流预测</p></div></div>
+              <div class="section-heading chart-toolbar">
+                <div><h2>现金流预测</h2><p>按当前月度现金流 · 最长 30 年</p></div>
+                <div class="chart-tools">
+                  <span id="projection-range" class="chart-range">6 个月</span>
+                  <button class="icon-button chart-control" type="button" data-chart-action="zoom-in" title="放大时间范围" aria-label="放大时间范围"><i data-lucide="zoom-in"></i></button>
+                  <button class="icon-button chart-control" type="button" data-chart-action="zoom-out" title="缩小时间范围" aria-label="缩小时间范围"><i data-lucide="zoom-out"></i></button>
+                  <button class="icon-button chart-control" type="button" data-chart-action="reset" title="恢复未来 6 个月" aria-label="恢复未来 6 个月"><i data-lucide="rotate-ccw"></i></button>
+                </div>
+              </div>
               <div class="chart-wrap"><canvas id="projection-chart"></canvas></div>
             </article>
             <article class="panel chart-panel">

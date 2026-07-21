@@ -1,4 +1,5 @@
 import Chart from 'chart.js/auto';
+import zoomPlugin from 'chartjs-plugin-zoom';
 import { createIcons, icons } from 'lucide';
 import {
   addTransaction,
@@ -6,15 +7,17 @@ import {
   defaultSnapshot,
   deleteTransactions,
   ledgerSummary,
-  monthProgress,
   normalizeSnapshot,
   projections,
   secondsInMonth,
   updateConfiguration
 } from '../finance.mjs';
 
+Chart.register(zoomPlugin);
+
 const incomeCategories = ['工资', '奖金', '投资收益', '副业', '退款', '其他收入'];
 const expenseCategories = ['餐饮', '居住', '交通', '购物', '娱乐', '医疗', '教育', '人情', '其他支出'];
+const projectionMaximumMonths = 360;
 
 let snapshot = defaultSnapshot();
 let now = new Date();
@@ -77,9 +80,15 @@ function renderLive() {
   const incomeRate = snapshot.monthlyIncome / seconds;
   const expenseRate = snapshot.monthlyExpense / seconds;
   const netRate = incomeRate - expenseRate;
-  const progress = monthProgress(now);
   const summary = ledgerSummary(snapshot, now);
   const ledgerNet = summary.income - summary.expense;
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const todayDay = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const monthEndDay = Date.UTC(now.getFullYear(), now.getMonth() + 1, 1);
+  const daysUntilMonthEnd = Math.max(Math.round((monthEndDay - todayDay) / 86_400_000), 0);
+  const monthEndBalance = balanceAt(snapshot, monthEnd);
+  const remainingPlannedNet = monthEndBalance - balance;
+  const monthlyTotalNet = snapshot.monthlyIncome - snapshot.monthlyExpense + ledgerNet;
 
   byId('sidebar-time').textContent = now.toLocaleTimeString('zh-CN', { hour12: false });
   byId('current-date').textContent = now.toLocaleString('zh-CN', {
@@ -91,11 +100,16 @@ function renderLive() {
   byId('debt-value').textContent = money(Math.max(-balance, 0));
   byId('net-rate').textContent = money(netRate, 6, true);
   byId('net-rate').className = netRate >= 0 ? 'signal' : 'negative';
-  byId('month-percent').textContent = `${(progress * 100).toFixed(1)}%`;
-  byId('month-progress').style.width = `${progress * 100}%`;
-  byId('accrued-income').textContent = money(snapshot.monthlyIncome * progress);
-  byId('accrued-expense').textContent = money(snapshot.monthlyExpense * progress);
-  byId('ledger-net').textContent = money(ledgerNet, 2, true);
+  byId('month-end-title').textContent = monthEndBalance >= 0 ? '月底预计净资产' : '月底预计净负债';
+  byId('month-end-days').textContent = `${daysUntilMonthEnd} 天后`;
+  byId('month-end-balance').textContent = money(monthEndBalance, 4);
+  byId('month-end-balance').className = `month-end-balance ${monthEndBalance >= 0 ? '' : 'negative'}`;
+  byId('remaining-plan-net').textContent = money(remainingPlannedNet, 2, true);
+  byId('remaining-plan-net').className = remainingPlannedNet >= 0 ? 'positive' : 'negative';
+  byId('month-ledger-net').textContent = money(ledgerNet, 2, true);
+  byId('month-ledger-net').className = ledgerNet >= 0 ? 'signal' : 'negative';
+  byId('month-total-net').textContent = money(monthlyTotalNet, 2, true);
+  byId('month-total-net').className = monthlyTotalNet >= 0 ? 'gold' : 'negative';
   byId('income-rate').textContent = `每秒 ${money(incomeRate, 6)}`;
   byId('expense-rate').textContent = `每秒 ${money(expenseRate, 6)}`;
   byId('onboarding').classList.toggle('hidden', !isFirstRun());
@@ -140,8 +154,45 @@ function chartTextColor() {
   return getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
 }
 
+function projectionDate(offset) {
+  const date = new Date(now);
+  date.setMonth(date.getMonth() + Math.round(offset));
+  return date;
+}
+
+function projectionSpanLabel(minimum, maximum) {
+  const months = Math.max(Math.round(maximum - minimum), 1);
+  const duration = months >= 12 && months % 12 === 0 ? `${months / 12} 年` : `${months} 个月`;
+  const start = projectionDate(minimum).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit' });
+  const end = projectionDate(maximum).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit' });
+  return `${duration} · ${start}–${end}`;
+}
+
+function projectionYBounds(points, minimum, maximum) {
+  const values = points
+    .filter((point) => point.x >= minimum - 1 && point.x <= maximum + 1)
+    .map((point) => point.y);
+  const lower = values.length ? Math.min(...values) : 0;
+  const upper = values.length ? Math.max(...values) : 1;
+  const rawSpan = upper - lower;
+  const reference = Math.max(Math.abs(lower), Math.abs(upper), 1);
+  const span = Math.max(rawSpan, reference * 0.15);
+  return { min: lower - span * 0.12, max: upper + span * 0.12 };
+}
+
+function syncProjectionViewport(chart, update = true) {
+  const { min, max } = chart.scales.x;
+  const bounds = projectionYBounds(chart.data.datasets[0].data, min, max);
+  chart.options.scales.y.min = bounds.min;
+  chart.options.scales.y.max = bounds.max;
+  byId('projection-range').textContent = projectionSpanLabel(min, max);
+  if (update) chart.update('none');
+}
+
 function renderCharts() {
-  const forecast = projections(snapshot, now);
+  const forecast = projections(snapshot, now, projectionMaximumMonths);
+  const projectionData = forecast.map((point, index) => ({ x: index, y: point.balance }));
+  const initialProjectionBounds = projectionYBounds(projectionData, 0, 6);
   const summary = ledgerSummary(snapshot, now);
   const common = {
     responsive: true,
@@ -158,11 +209,64 @@ function renderCharts() {
   projectionChart = new Chart(byId('projection-chart'), {
     type: 'line',
     data: {
-      labels: forecast.map((point) => point.date.toLocaleDateString('zh-CN', { month: 'short' })),
-      datasets: [{ data: forecast.map((point) => point.balance), borderColor: '#286ec5', backgroundColor: 'rgba(40,110,197,.12)', borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: '#286ec5', tension: .22, fill: true }]
+      datasets: [{ data: projectionData, borderColor: '#286ec5', backgroundColor: 'rgba(40,110,197,.12)', borderWidth: 2.5, pointRadius: 2.5, pointBackgroundColor: '#286ec5', cubicInterpolationMode: 'monotone', tension: .2, fill: true }]
     },
-    options: common
+    options: {
+      ...common,
+      parsing: false,
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      plugins: {
+        ...common.plugins,
+        tooltip: {
+          displayColors: false,
+          callbacks: {
+            title: (items) => projectionDate(items[0].parsed.x).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long' }),
+            label: (context) => `预计资产 ${money(context.parsed.y)}`
+          }
+        },
+        zoom: {
+          limits: { x: { min: 0, max: projectionMaximumMonths, minRange: 1 } },
+          pan: {
+            enabled: true,
+            mode: 'x',
+            threshold: 4,
+            onPan: ({ chart }) => syncProjectionViewport(chart)
+          },
+          zoom: {
+            wheel: { enabled: true, speed: 0.08 },
+            pinch: { enabled: true },
+            mode: 'x',
+            onZoom: ({ chart }) => syncProjectionViewport(chart)
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          min: 0,
+          max: 6,
+          grid: { display: false },
+          border: { display: false },
+          ticks: {
+            color: chartTextColor(),
+            font: { size: 10 },
+            maxTicksLimit: 7,
+            callback(value) {
+              const span = this.max - this.min;
+              const options = span > 24 ? { year: 'numeric' } : { year: '2-digit', month: 'short' };
+              return projectionDate(value).toLocaleDateString('zh-CN', options);
+            }
+          }
+        },
+        y: {
+          ...common.scales.y,
+          min: initialProjectionBounds.min,
+          max: initialProjectionBounds.max
+        }
+      }
+    }
   });
+  syncProjectionViewport(projectionChart, false);
 
   compositionChart?.destroy();
   compositionChart = new Chart(byId('composition-chart'), {
@@ -292,6 +396,20 @@ function bindEvents() {
   document.querySelectorAll('[data-action="settings"]').forEach((button) => button.addEventListener('click', openSettings));
   document.querySelectorAll('[data-action="add"]').forEach((button) => button.addEventListener('click', openTransaction));
   document.querySelectorAll('dialog [data-close]').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));
+  document.querySelectorAll('[data-chart-action]').forEach((button) => button.addEventListener('click', () => {
+    if (!projectionChart) return;
+    switch (button.dataset.chartAction) {
+      case 'zoom-in':
+        projectionChart.zoom({ x: 1.5 });
+        break;
+      case 'zoom-out':
+        projectionChart.zoom({ x: 0.67 });
+        break;
+      default:
+        projectionChart.resetZoom();
+    }
+    syncProjectionViewport(projectionChart);
+  }));
 
   ['settings-income', 'settings-expense', 'settings-currency'].forEach((id) => byId(id).addEventListener('input', updateRatePreview));
   byId('settings-form').addEventListener('submit', async (event) => {

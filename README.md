@@ -38,9 +38,9 @@
 
 | 平台 | 推荐文件 | 支持范围 |
 | --- | --- | --- |
-| macOS | `AssetPulse-macOS-1.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
-| Windows | `AssetPulse-Setup-1.0.0-x64.exe` | Windows 10/11 64 位安装版 |
-| Windows 免安装 | `AssetPulse-Portable-1.0.0-x64.exe` | 下载后直接运行 |
+| macOS | `AssetPulse-macOS-1.1.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
+| Windows | `AssetPulse-Setup-1.1.0-x64.exe` | Windows 10/11 64 位安装版 |
+| Windows 免安装 | `AssetPulse-Portable-1.1.0-x64.exe` | 下载后直接运行 |
 
 > 当前公开安装包尚未购买商业代码签名证书。Windows SmartScreen 或 macOS Gatekeeper 可能在首次打开时显示提示，请仅从本仓库 Releases 下载并核对发布页校验值。
 
@@ -52,7 +52,8 @@
 - **月度计划**：统一管理月收入、月支出、当前余额和货币。
 - **单笔流水**：记录分类、金额、时间与备注，余额同步结算。
 - **清晰台账**：支持搜索、收入/支出筛选、批量选择和删除。
-- **趋势预测**：按当前现金流预测未来 6 个月的资产变化。
+- **月底资产预估**：直接查看月底预计净资产、剩余计划净流入和本月预计净流入。
+- **交互趋势预测**：拖动时间轴、滚轮或触控板缩放，在未来 30 年内查看任意时间范围。
 - **离线持续结算**：关闭应用后再次打开，期间的连续现金流不会丢失。
 - **多币种**：支持 CNY、USD、HKD、EUR、JPY、GBP。
 
@@ -110,7 +111,7 @@ Asset Pulse is a private, real-time personal balance sheet for macOS and Windows
 
 **No account. No cloud. No tracking.** Your financial data stays in a local JSON file on your computer.
 
-Highlights include four-decimal live net worth, six-decimal per-second rates, debt-aware balances, a clear transaction ledger, six-month forecasts, multiple currencies, and offline accrual across app restarts.
+Highlights include four-decimal live net worth, six-decimal per-second rates, debt-aware balances, month-end net worth estimates, a clear transaction ledger, draggable and zoomable forecasts up to 30 years, multiple currencies, and offline accrual across app restarts.
 
 Download the latest macOS or Windows package from [Releases](https://github.com/umr2t/asset-pulse/releases/latest).
 

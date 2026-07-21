@@ -82,12 +82,6 @@ export function secondsInMonth(now = new Date()) {
   return (end - start) / 1000;
 }
 
-export function monthProgress(now = new Date()) {
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  return Math.min(Math.max((now - start) / (end - start), 0), 1);
-}
-
 export function ledgerSummary(snapshot, now = new Date()) {
   return snapshot.transactions.reduce(
     (summary, transaction) => {

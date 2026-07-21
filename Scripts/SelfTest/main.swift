@@ -62,4 +62,19 @@ let restored = try decoder.decode(FinanceSnapshot.self, from: data)
 require(abs(FinancialEngine.balance(for: restored, at: januaryStart, calendar: calendar) - 874.5) < 0.0001, "transaction balance")
 require(restored.transactions.first?.note == "键盘", "ledger persistence")
 
-print("AssetPulse self-test passed: accrual, cross-month math, and persistence encoding")
+let projectionSnapshot = FinanceSnapshot(
+    monthlyIncome: 20_000,
+    monthlyExpense: 8_000,
+    balanceBase: 100_000,
+    balanceAnchor: januaryStart
+)
+let longRangeProjection = FinancialEngine.projections(
+    for: projectionSnapshot,
+    at: januaryStart,
+    months: 360,
+    calendar: calendar
+)
+require(longRangeProjection.count == 361, "360-month projection")
+require((longRangeProjection.last?.balance ?? 0) > longRangeProjection[0].balance, "projection trend")
+
+print("AssetPulse self-test passed: accrual, persistence, and long-range projection")

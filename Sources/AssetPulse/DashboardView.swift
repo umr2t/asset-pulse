@@ -3,17 +3,40 @@ import SwiftUI
 
 struct DashboardView: View {
     @EnvironmentObject private var store: FinanceStore
+    @State private var projectionVisibleMonths = 6
+    @State private var projectionScrollDate = Date()
+
     let now: Date
     let onAddTransaction: () -> Void
     let onOpenSettings: () -> Void
+
+    private static let projectionRangeOptions = [1, 3, 6, 12, 24, 36, 60, 120, 240, 360]
+    private static let projectionMaximumMonths = 360
 
     private var balance: Double { store.balance(at: now) }
     private var incomePerSecond: Double { store.incomePerSecond(at: now) }
     private var expensePerSecond: Double { store.expensePerSecond(at: now) }
     private var netPerSecond: Double { incomePerSecond - expensePerSecond }
-    private var progress: Double { FinancialEngine.monthProgress(at: now) }
     private var ledgerSummary: MonthlyLedgerSummary { store.ledgerSummary(containing: now) }
     private var currency: String { store.snapshot.currencyCode }
+    private var calendar: Calendar { .autoupdatingCurrent }
+    private var monthEnd: Date { calendar.dateInterval(of: .month, for: now)?.end ?? now }
+    private var monthEndBalance: Double { store.balance(at: monthEnd) }
+    private var remainingPlannedNet: Double {
+        FinancialEngine.recurringAccrual(
+            from: now,
+            to: monthEnd,
+            monthlyIncome: store.snapshot.monthlyIncome,
+            monthlyExpense: store.snapshot.monthlyExpense
+        )
+    }
+    private var monthlyTotalNet: Double {
+        store.snapshot.monthlyIncome - store.snapshot.monthlyExpense + ledgerSummary.net
+    }
+    private var daysUntilMonthEnd: Int {
+        let today = calendar.startOfDay(for: now)
+        return max(calendar.dateComponents([.day], from: today, to: monthEnd).day ?? 0, 0)
+    }
     private var isFirstRun: Bool {
         store.snapshot.monthlyIncome == 0
             && store.snapshot.monthlyExpense == 0
@@ -143,37 +166,35 @@ struct DashboardView: View {
     private var monthPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("本月进度", systemImage: "calendar")
+                Label(monthEndBalance >= 0 ? "月底预计净资产" : "月底预计净负债", systemImage: "calendar.badge.clock")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Text(progress, format: .percent.precision(.fractionLength(1)))
-                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                Text("\(daysUntilMonthEnd) 天后")
+                    .font(.caption.monospacedDigit().weight(.medium))
+                    .foregroundStyle(.secondary)
             }
 
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.secondary.opacity(0.14))
-                    Capsule()
-                        .fill(Color.accentGold)
-                        .frame(width: max(proxy.size.width * progress, 4))
-                }
-            }
-            .frame(height: 8)
+            Text(AppFormat.liveCurrency(monthEndBalance, code: currency))
+                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .foregroundStyle(monthEndBalance >= 0 ? Color.primary : Color.expenseCoral)
+                .contentTransition(.numericText(value: monthEndBalance))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
 
             MonthRow(
-                label: "连续收入",
-                value: AppFormat.currency(store.snapshot.monthlyIncome * progress, code: currency),
-                color: .assetGreen
+                label: "剩余计划净流入",
+                value: AppFormat.currency(remainingPlannedNet, code: currency, signed: true),
+                color: remainingPlannedNet >= 0 ? .assetGreen : .expenseCoral
             )
             MonthRow(
-                label: "连续支出",
-                value: AppFormat.currency(store.snapshot.monthlyExpense * progress, code: currency),
-                color: .expenseCoral
-            )
-            MonthRow(
-                label: "单笔净额",
+                label: "本月单笔净额",
                 value: AppFormat.currency(ledgerSummary.net, code: currency, signed: true),
                 color: ledgerSummary.net >= 0 ? .signalBlue : .expenseCoral
+            )
+            MonthRow(
+                label: "本月预计净流入",
+                value: AppFormat.currency(monthlyTotalNet, code: currency, signed: true),
+                color: monthlyTotalNet >= 0 ? .accentGold : .expenseCoral
             )
         }
         .panelStyle()
@@ -222,14 +243,56 @@ struct DashboardView: View {
     }
 
     private var projectionChart: some View {
-        let points = FinancialEngine.projections(for: store.snapshot, at: now)
+        let points = FinancialEngine.projections(
+            for: store.snapshot,
+            at: now,
+            months: Self.projectionMaximumMonths
+        )
+        let visiblePoints = visibleProjectionPoints(in: points)
         return VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("未来 6 个月")
-                    .font(.headline)
-                Text("按当前月度现金流预测")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("现金流预测")
+                        .font(.headline)
+                    Text("月净流入 \(AppFormat.currency(store.snapshot.monthlyIncome - store.snapshot.monthlyExpense, code: currency, signed: true))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                HStack(spacing: 5) {
+                    Text(projectionRangeTitle)
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 54)
+
+                    Button {
+                        zoomProjection(inward: true)
+                    } label: {
+                        Image(systemName: "plus.magnifyingglass")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(projectionVisibleMonths == Self.projectionRangeOptions.first)
+                    .help("放大时间范围")
+
+                    Button {
+                        zoomProjection(inward: false)
+                    } label: {
+                        Image(systemName: "minus.magnifyingglass")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(projectionVisibleMonths == Self.projectionRangeOptions.last)
+                    .help("缩小时间范围")
+
+                    Button {
+                        resetProjectionViewport()
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("恢复未来 6 个月")
+                }
             }
 
             Chart(points) { point in
@@ -246,11 +309,13 @@ struct DashboardView: View {
                 .foregroundStyle(Color.signalBlue)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
 
-                PointMark(
-                    x: .value("日期", point.date),
-                    y: .value("余额", point.balance)
-                )
-                .foregroundStyle(Color.signalBlue)
+                if projectionVisibleMonths <= 12 {
+                    PointMark(
+                        x: .value("日期", point.date),
+                        y: .value("余额", point.balance)
+                    )
+                    .foregroundStyle(Color.signalBlue)
+                }
             }
             .chartYAxis {
                 AxisMarks(position: .leading) { value in
@@ -263,11 +328,19 @@ struct DashboardView: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: .month)) { value in
-                    AxisValueLabel(format: .dateTime.month(.abbreviated))
+                AxisMarks(values: .automatic(desiredCount: 6)) { value in
+                    if projectionVisibleMonths <= 12 {
+                        AxisValueLabel(format: .dateTime.month(.abbreviated))
+                    } else {
+                        AxisValueLabel(format: .dateTime.year().month(.twoDigits))
+                    }
                 }
             }
-            .chartYScale(domain: projectionDomain(points))
+            .chartXScale(domain: now...projectionEnd)
+            .chartYScale(domain: projectionDomain(visiblePoints))
+            .chartScrollableAxes(.horizontal)
+            .chartXVisibleDomain(length: visibleProjectionDuration)
+            .chartScrollPosition(x: $projectionScrollDate)
             .frame(height: 230)
         }
         .panelStyle()
@@ -352,8 +425,63 @@ struct DashboardView: View {
         .panelStyle()
     }
 
+    private var projectionEnd: Date {
+        calendar.date(byAdding: .month, value: Self.projectionMaximumMonths, to: now) ?? now
+    }
+
+    private var visibleProjectionDuration: TimeInterval {
+        let end = calendar.date(byAdding: .month, value: projectionVisibleMonths, to: projectionScrollDate)
+            ?? projectionScrollDate.addingTimeInterval(Double(projectionVisibleMonths) * 2_629_746)
+        return max(end.timeIntervalSince(projectionScrollDate), 1)
+    }
+
+    private var projectionRangeTitle: String {
+        switch projectionVisibleMonths {
+        case 1: "1 个月"
+        case let months where months < 12: "\(months) 个月"
+        case let months where months.isMultiple(of: 12): "\(months / 12) 年"
+        default: "\(projectionVisibleMonths) 个月"
+        }
+    }
+
+    private func visibleProjectionPoints(in points: [ProjectionPoint]) -> [ProjectionPoint] {
+        let visibleEnd = calendar.date(
+            byAdding: .month,
+            value: projectionVisibleMonths,
+            to: projectionScrollDate
+        ) ?? projectionEnd
+        let visible = points.filter { $0.date >= projectionScrollDate && $0.date <= visibleEnd }
+        return visible.count >= 2 ? visible : Array(points.prefix(2))
+    }
+
+    private func zoomProjection(inward: Bool) {
+        guard let currentIndex = Self.projectionRangeOptions.firstIndex(of: projectionVisibleMonths) else { return }
+        let nextIndex = inward ? currentIndex - 1 : currentIndex + 1
+        guard Self.projectionRangeOptions.indices.contains(nextIndex) else { return }
+
+        let nextMonths = Self.projectionRangeOptions[nextIndex]
+        let center = calendar.date(
+            byAdding: .month,
+            value: projectionVisibleMonths / 2,
+            to: projectionScrollDate
+        ) ?? projectionScrollDate
+        let candidate = calendar.date(byAdding: .month, value: -(nextMonths / 2), to: center) ?? now
+        projectionVisibleMonths = nextMonths
+        projectionScrollDate = clampedProjectionStart(candidate, visibleMonths: nextMonths)
+    }
+
+    private func resetProjectionViewport() {
+        projectionVisibleMonths = 6
+        projectionScrollDate = now
+    }
+
+    private func clampedProjectionStart(_ candidate: Date, visibleMonths: Int) -> Date {
+        let latest = calendar.date(byAdding: .month, value: -visibleMonths, to: projectionEnd) ?? now
+        return min(max(candidate, now), latest)
+    }
+
     private func projectionDomain(_ points: [ProjectionPoint]) -> ClosedRange<Double> {
-        let values = points.map(\.balance) + [0]
+        let values = points.map(\.balance)
         let lower = values.min() ?? 0
         let upper = values.max() ?? 1
         let span = max(upper - lower, max(abs(upper), 1) * 0.15)

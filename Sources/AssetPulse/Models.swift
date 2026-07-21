@@ -146,11 +146,6 @@ enum FinancialEngine {
         calendar.dateInterval(of: .month, for: date)?.duration ?? 1
     }
 
-    static func monthProgress(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> Double {
-        guard let month = calendar.dateInterval(of: .month, for: date) else { return 0 }
-        return min(max(date.timeIntervalSince(month.start) / month.duration, 0), 1)
-    }
-
     static func projections(
         for snapshot: FinanceSnapshot,
         at date: Date,
