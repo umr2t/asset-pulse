@@ -12,7 +12,7 @@
   </p>
 
   <p>
-    <a href="../../releases/latest"><strong>下载最新版本</strong></a>
+    <a href="https://github.com/umr2t/asset-pulse/releases/latest"><strong>下载最新版本</strong></a>
     ·
     <a href="#核心体验">功能</a>
     ·
@@ -34,7 +34,7 @@
 
 ## 下载
 
-前往 [Releases](../../releases/latest) 下载适合你的版本：
+前往 [Releases](https://github.com/umr2t/asset-pulse/releases/latest) 下载适合你的版本：
 
 | 平台 | 推荐文件 | 支持范围 |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ Asset Pulse is a private, real-time personal balance sheet for macOS and Windows
 
 Highlights include four-decimal live net worth, six-decimal per-second rates, debt-aware balances, a clear transaction ledger, six-month forecasts, multiple currencies, and offline accrual across app restarts.
 
-Download the latest macOS or Windows package from [Releases](../../releases/latest).
+Download the latest macOS or Windows package from [Releases](https://github.com/umr2t/asset-pulse/releases/latest).
 
 ## License
 
