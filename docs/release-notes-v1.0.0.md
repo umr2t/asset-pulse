@@ -4,7 +4,7 @@
 
 ## 下载选择
 
-- **macOS 14+**：下载 `资产脉搏-1.0.dmg`，支持 Apple 芯片与 Intel Mac。
+- **macOS 14+**：下载 `AssetPulse-macOS-1.0.dmg`，支持 Apple 芯片与 Intel Mac。
 - **Windows 10/11**：下载 `AssetPulse-Setup-1.0.0-x64.exe`。
 - **Windows 免安装**：下载 `AssetPulse-Portable-1.0.0-x64.exe`。
 

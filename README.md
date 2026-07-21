@@ -38,7 +38,7 @@
 
 | 平台 | 推荐文件 | 支持范围 |
 | --- | --- | --- |
-| macOS | `资产脉搏-1.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
+| macOS | `AssetPulse-macOS-1.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
 | Windows | `AssetPulse-Setup-1.0.0-x64.exe` | Windows 10/11 64 位安装版 |
 | Windows 免安装 | `AssetPulse-Portable-1.0.0-x64.exe` | 下载后直接运行 |
 

@@ -7,8 +7,8 @@ VERSION="1.0"
 APP_DIR="$ROOT/dist/$APP_NAME.app"
 RELEASE_DIR="$ROOT/dist/release"
 STAGING_DIR="$ROOT/.build/dmg-staging"
-DMG_PATH="$RELEASE_DIR/$APP_NAME-$VERSION.dmg"
-ZIP_PATH="$RELEASE_DIR/$APP_NAME-$VERSION.zip"
+DMG_PATH="$RELEASE_DIR/AssetPulse-macOS-$VERSION.dmg"
+ZIP_PATH="$RELEASE_DIR/AssetPulse-macOS-$VERSION.zip"
 
 "$ROOT/Scripts/package_app.sh"
 

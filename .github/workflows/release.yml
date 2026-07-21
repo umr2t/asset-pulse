@@ -54,6 +54,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
+      - name: Generate release checksums
+        shell: bash
+        run: |
+          find release-assets -name SHA256.txt -delete
+          : > release-assets/SHA256.txt
+          while IFS= read -r -d '' file; do
+            hash="$(sha256sum "$file" | awk '{print $1}')"
+            printf '%s  %s\n' "$hash" "$(basename "$file")" >> release-assets/SHA256.txt
+          done < <(find release-assets -type f ! -name SHA256.txt ! -name '*.blockmap' -print0 | sort -z)
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
