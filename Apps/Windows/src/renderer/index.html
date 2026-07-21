@@ -44,6 +44,9 @@
             <button class="button secondary" type="button" data-action="add">
               <i data-lucide="plus"></i>记一笔
             </button>
+            <button class="button secondary" type="button" data-action="schedule">
+              <i data-lucide="calendar-plus"></i>预约入账
+            </button>
             <button class="button primary" type="button" data-action="settings">
               <i data-lucide="sliders-horizontal"></i>月度设置
             </button>
@@ -79,9 +82,9 @@
               <div class="panel-heading"><span><i data-lucide="calendar-clock"></i><span id="month-end-title">月底预计净资产</span></span><strong id="month-end-days">0 天后</strong></div>
               <strong id="month-end-balance" class="month-end-balance">¥0.0000</strong>
               <dl class="month-list">
-                <div><dt><span class="legend green"></span>剩余计划净流入</dt><dd id="remaining-plan-net">¥0.00</dd></div>
-                <div><dt><span class="legend blue"></span>本月单笔净额</dt><dd id="month-ledger-net">¥0.00</dd></div>
-                <div><dt><span class="legend gold-dot"></span>本月预计净流入</dt><dd id="month-total-net">¥0.00</dd></div>
+                <div><dt><span class="legend green"></span>剩余预计净变化</dt><dd id="remaining-projected-change">¥0.00</dd></div>
+                <div><dt><span class="legend blue"></span><span id="future-scheduled-label">本月待执行预约（0 笔）</span></dt><dd id="future-scheduled-net">¥0.00</dd></div>
+                <div><dt><span class="legend gold-dot"></span>投资年化收益</dt><dd id="annual-return-rate">0.00%</dd></div>
               </dl>
             </article>
           </div>
@@ -96,7 +99,7 @@
           <div class="chart-grid">
             <article class="panel chart-panel wide">
               <div class="section-heading chart-toolbar">
-                <div><h2>现金流预测</h2><p>按当前月度现金流 · 最长 30 年</p></div>
+                <div><h2>现金流预测</h2><p id="projection-model">计划 ¥0.00 · 预约 0 笔 · 年化 0.00%</p></div>
                 <div class="chart-tools">
                   <span id="projection-range" class="chart-range">6 个月</span>
                   <button class="icon-button chart-control" type="button" data-chart-action="zoom-in" title="放大时间范围" aria-label="放大时间范围"><i data-lucide="zoom-in"></i></button>
@@ -107,7 +110,7 @@
               <div class="chart-wrap"><canvas id="projection-chart"></canvas></div>
             </article>
             <article class="panel chart-panel">
-              <div class="section-heading"><div><h2>本月收支结构</h2><p>月度计划与单笔流水</p></div></div>
+              <div class="section-heading"><div><h2>本月收支结构</h2><p>月度计划与本月单笔流水合计</p></div></div>
               <div class="chart-wrap"><canvas id="composition-chart"></canvas></div>
             </article>
           </div>
@@ -120,8 +123,8 @@
 
         <section id="ledger-view" class="view">
           <div class="ledger-summary">
-            <div><span>本月单笔收入</span><strong id="ledger-income-total" class="positive">¥0.00</strong></div>
-            <div><span>本月单笔支出</span><strong id="ledger-expense-total" class="negative">¥0.00</strong></div>
+            <div><span>本月单笔收入合计</span><strong id="ledger-income-total" class="positive">¥0.00</strong></div>
+            <div><span>本月单笔支出合计</span><strong id="ledger-expense-total" class="negative">¥0.00</strong></div>
             <div><span>本月单笔净额</span><strong id="ledger-net-total" class="signal">¥0.00</strong></div>
           </div>
 
@@ -137,7 +140,7 @@
 
           <div class="table-panel">
             <table>
-              <thead><tr><th class="check-cell"><input id="select-all" type="checkbox" aria-label="全选"></th><th>日期</th><th>类型</th><th>分类</th><th>备注</th><th class="amount-cell">金额</th></tr></thead>
+              <thead><tr><th class="check-cell"><input id="select-all" type="checkbox" aria-label="全选"></th><th>发生 / 下次</th><th>状态 / 周期</th><th>类型</th><th>分类</th><th>备注</th><th class="amount-cell">金额</th></tr></thead>
               <tbody id="ledger-body"></tbody>
             </table>
             <div id="ledger-empty" class="empty-state hidden"><i data-lucide="notebook-tabs"></i><strong>暂无流水</strong><span>点击“记一笔”添加第一条记录</span></div>
@@ -152,6 +155,8 @@
         <div class="form-body">
           <label><span>月度收入</span><input id="settings-income" type="number" min="0" step="0.01" required></label>
           <label><span>月度支出</span><input id="settings-expense" type="number" min="0" step="0.01" required></label>
+          <label><span>投资年化收益 <small>%</small></span><input id="settings-return" type="number" min="-99" max="1000" step="0.01" required></label>
+          <div class="pattern-preview"><span>台账预测规律</span><div id="settings-pattern-list">尚未识别</div></div>
           <label><span>当前总存款 <small>负数为负债</small></span><input id="settings-balance" type="number" step="0.01" required></label>
           <label><span>货币</span><select id="settings-currency"><option>CNY</option><option>USD</option><option>HKD</option><option>EUR</option><option>JPY</option><option>GBP</option></select></label>
           <div class="rate-preview"><div><span>每秒收入</span><strong id="preview-income-rate">¥0.000000</strong></div><div><span>每秒支出</span><strong id="preview-expense-rate">¥0.000000</strong></div><div><span>每秒净变化</span><strong id="preview-net-rate">¥0.000000</strong></div></div>
@@ -162,15 +167,38 @@
 
     <dialog id="transaction-dialog">
       <form id="transaction-form" method="dialog">
-        <header><div><h2>追加一笔收支</h2><p>记入资产台账</p></div><button class="icon-button" type="button" data-close title="关闭"><i data-lucide="x"></i></button></header>
+        <header><div><h2>追加一笔收支</h2><p>按当前时间立即入账</p></div><button class="icon-button" type="button" data-close title="关闭"><i data-lucide="x"></i></button></header>
         <div class="form-body">
-          <div class="segmented transaction-kind"><button type="button" data-kind="income"><i data-lucide="arrow-down-left"></i>收入</button><button type="button" class="active" data-kind="expense"><i data-lucide="arrow-up-right"></i>支出</button></div>
+          <div class="segmented transaction-kind"><button type="button" data-transaction-kind="income"><i data-lucide="arrow-down-left"></i>收入</button><button type="button" class="active" data-transaction-kind="expense"><i data-lucide="arrow-up-right"></i>支出</button></div>
           <label><span>金额</span><input id="transaction-amount" type="number" min="0.01" step="0.01" required autofocus></label>
           <label><span>分类</span><select id="transaction-category"></select></label>
-          <label><span>发生时间</span><input id="transaction-date" type="datetime-local" required></label>
           <label><span>备注 <small>可选</small></span><input id="transaction-note" type="text" maxlength="100" placeholder="例如：午餐、工资到账"></label>
         </div>
-        <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="check"></i>记入台账</button></footer>
+        <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="check"></i><span>立即入账</span></button></footer>
+      </form>
+    </dialog>
+
+    <dialog id="schedule-dialog">
+      <form id="schedule-form" method="dialog">
+        <header><div><h2>预约入账</h2><p>未来发生时自动计入资产</p></div><button class="icon-button" type="button" data-close title="关闭"><i data-lucide="x"></i></button></header>
+        <div class="form-body schedule-form-body">
+          <div class="segmented transaction-kind"><button type="button" data-schedule-kind="income"><i data-lucide="arrow-down-left"></i>收入</button><button type="button" class="active" data-schedule-kind="expense"><i data-lucide="arrow-up-right"></i>支出</button></div>
+          <label><span>金额</span><input id="schedule-amount" type="number" min="0.01" step="0.01" required></label>
+          <label><span>分类</span><select id="schedule-category"></select></label>
+          <label><span id="schedule-date-label">发生时间</span><input id="schedule-date" type="datetime-local" required></label>
+          <label class="toggle-row"><span><strong>周期预约</strong><small>按设定周期重复入账</small></span><input id="schedule-recurring" type="checkbox" role="switch"></label>
+          <div id="schedule-recurring-fields" class="recurring-fields hidden">
+            <label><span>周期</span><select id="schedule-recurrence"><option value="daily">每天</option><option value="weekly" selected>每周</option><option value="monthly">每月</option><option value="yearly">每年</option></select></label>
+            <div id="schedule-weekdays" class="weekday-field">
+              <span>重复星期</span>
+              <div class="weekday-selector" role="group" aria-label="重复星期">
+                <button type="button" data-weekday="2">一</button><button type="button" data-weekday="3">二</button><button type="button" data-weekday="4">三</button><button type="button" data-weekday="5">四</button><button type="button" data-weekday="6">五</button><button type="button" data-weekday="7">六</button><button type="button" data-weekday="1">日</button>
+              </div>
+            </div>
+          </div>
+          <label><span>备注 <small>可选</small></span><input id="schedule-note" type="text" maxlength="100" placeholder="例如：房租、每周课程"></label>
+        </div>
+        <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="calendar-check"></i><span>创建预约</span></button></footer>
       </form>
     </dialog>
 

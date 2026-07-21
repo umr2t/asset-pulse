@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.0 - 2026-07-21
+
+### Added
+
+- Investment annual return settings for compound forecast growth on positive balances.
+- Recurrence fitting for repeated ledger entries across daily, weekly, biweekly, monthly, quarterly, and yearly cadences.
+- Forecasts that start from the live balance shaped by recorded ledger entries and recalibrate as real entries arrive.
+- Scheduled future income and expenses that stay out of live net worth until their due time.
+- A separate scheduling flow with optional daily, multi-weekday weekly, monthly, and yearly recurrence.
+- Clear pending status in the ledger and visual event markers on forecast charts.
+- Native small and medium macOS WidgetKit desktop widgets.
+
+### Changed
+
+- Adaptively sampled forecast lines and markers for consistent detail at every zoom level.
+- Reworked Windows long-range projection into a single forward scan for recurring-schedule performance.
+- Added dynamic vertical headroom so forecast endpoints and scheduled events do not touch chart bounds.
+- Anchored the subtle forecast fill to the plot bottom and clarified monthly one-off income/expense total labels.
+- Month-end estimates now use the complete forecast model rather than recurring cash flow alone.
+- Immediate ledger entry now records the current submission time without a date-time field.
+- Migrated existing local data automatically to the new forecast schema.
+
 ## 1.1.0 - 2026-07-21
 
 ### Added

@@ -1,12 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addScheduledTransaction,
   addTransaction,
   balanceAt,
   defaultSnapshot,
   deleteTransactions,
+  normalizeSnapshot,
+  projectedBalance,
   projections,
+  recurringLedgerPatterns,
   recurringAccrual,
+  scheduledOccurrences,
   updateConfiguration
 } from '../src/finance.mjs';
 
@@ -18,6 +23,21 @@ test('accrues exactly one monthly net flow across a full month', () => {
     8_000
   );
   assert.ok(Math.abs(accrual - 12_000) < 0.0001);
+});
+
+test('migrates legacy snapshots without forecast settings', () => {
+  const now = new Date(2026, 0, 1);
+  const migrated = normalizeSnapshot({
+    version: 1,
+    monthlyIncome: 10_000,
+    monthlyExpense: 5_000,
+    balanceBase: 20_000,
+    balanceAnchor: now.toISOString(),
+    currencyCode: 'CNY',
+    transactions: []
+  }, now);
+  assert.equal(migrated.version, 4);
+  assert.equal(migrated.annualReturnRate, 0);
 });
 
 test('updates configuration and handles debt balances', () => {
@@ -41,9 +61,11 @@ test('adding and deleting a transaction adjusts the live balance', () => {
     currencyCode: 'CNY'
   }, now);
   snapshot = addTransaction(snapshot, {
-    kind: 'expense', amount: 125.5, category: '购物', note: '键盘', date: now
+    kind: 'expense', amount: 125.5, category: '购物', note: '键盘', date: new Date(2030, 0, 1)
   }, now);
   assert.equal(balanceAt(snapshot, now), 874.5);
+  assert.equal(snapshot.transactions[0].isScheduled, false);
+  assert.equal(snapshot.transactions[0].date, now.toISOString());
   const id = snapshot.transactions[0].id;
   snapshot = deleteTransactions(snapshot, [id], now);
   assert.equal(balanceAt(snapshot, now), 1_000);
@@ -62,4 +84,132 @@ test('builds a long-range monthly projection for interactive navigation', () => 
   assert.equal(forecast.length, 361);
   assert.equal(forecast[0].balance, 100_000);
   assert.ok(forecast.at(-1).balance > forecast[0].balance);
+});
+
+test('uses annual return in forecasts', () => {
+  const now = new Date(2026, 0, 1);
+  const future = new Date(2027, 0, 1);
+  const snapshot = normalizeSnapshot({
+    version: 3,
+    monthlyIncome: 20_000,
+    monthlyExpense: 8_000,
+    annualReturnRate: 0.12,
+    balanceBase: 100_000,
+    balanceAnchor: now.toISOString(),
+    currencyCode: 'CNY',
+    transactions: []
+  }, now);
+  assert.ok(projectedBalance(snapshot, future, now) > 100_000 + 12_000 * 12);
+});
+
+test('fits repeated ledger entries into a weekly forecast pattern', () => {
+  const first = new Date(2026, 0, 1, 12);
+  const second = new Date(2026, 0, 8, 12);
+  const forecastStart = new Date(2026, 0, 9, 12);
+  const forecastEnd = new Date(2026, 0, 29, 12);
+  const entries = [first, second].map((date, index) => ({
+    id: `coffee-${index}`,
+    kind: 'expense',
+    amount: 10,
+    category: '餐饮',
+    note: '咖啡',
+    date: date.toISOString(),
+    isScheduled: false
+  }));
+  const snapshot = normalizeSnapshot({
+    version: 3,
+    monthlyIncome: 0,
+    monthlyExpense: 0,
+    annualReturnRate: 0,
+    balanceBase: 100,
+    balanceAnchor: forecastStart.toISOString(),
+    currencyCode: 'CNY',
+    transactions: entries
+  }, forecastStart);
+  const patterns = recurringLedgerPatterns(snapshot, forecastStart);
+  assert.equal(patterns.length, 1);
+  assert.equal(patterns[0].recurrence.key, 'weekly');
+  assert.equal(patterns[0].amount, 10);
+  assert.equal(projectedBalance(snapshot, forecastEnd, forecastStart), 70);
+
+  const actualDate = new Date(2026, 0, 15, 12);
+  const fitted = normalizeSnapshot({
+    ...snapshot,
+    balanceBase: 90,
+    balanceAnchor: actualDate.toISOString(),
+    transactions: [...entries, {
+      id: 'coffee-actual',
+      kind: 'expense',
+      amount: 10,
+      category: '餐饮',
+      note: '咖啡',
+      date: actualDate.toISOString(),
+      isScheduled: false
+    }]
+  }, actualDate);
+  assert.equal(projectedBalance(fitted, new Date(2026, 0, 22, 12), actualDate), 80);
+});
+
+test('keeps future transactions pending and applies them once when due', () => {
+  const now = new Date(2026, 0, 1);
+  const future = new Date(2027, 0, 1);
+  let snapshot = updateConfiguration(defaultSnapshot(now), {
+    monthlyIncome: 0,
+    monthlyExpense: 0,
+    annualReturnRate: 0,
+    currentBalance: 1_200_000,
+    currencyCode: 'CNY'
+  }, now);
+  snapshot = addScheduledTransaction(snapshot, {
+    kind: 'expense', amount: 1_000_000, category: '购房', note: '', date: future,
+    scheduleRecurrence: 'once', scheduleWeekdays: []
+  }, now);
+
+  assert.equal(snapshot.transactions[0].isScheduled, true);
+  assert.equal(balanceAt(snapshot, now), 1_200_000);
+  assert.equal(balanceAt(snapshot, future), 200_000);
+  assert.equal(projectedBalance(snapshot, future, now), 200_000);
+  snapshot = deleteTransactions(snapshot, [snapshot.transactions[0].id], now);
+  assert.equal(balanceAt(snapshot, now), 1_200_000);
+});
+
+test('applies daily and selected-weekday scheduled entries at each occurrence', () => {
+  const now = new Date(2026, 0, 1, 9);
+  let snapshot = updateConfiguration(defaultSnapshot(now), {
+    monthlyIncome: 0,
+    monthlyExpense: 0,
+    annualReturnRate: 0,
+    currentBalance: 1_000,
+    currencyCode: 'CNY'
+  }, now);
+  snapshot = addScheduledTransaction(snapshot, {
+    kind: 'income', amount: 5, category: '其他收入', note: '每日签到',
+    date: new Date(2026, 0, 2, 9), scheduleRecurrence: 'daily', scheduleWeekdays: []
+  }, now);
+  snapshot = addScheduledTransaction(snapshot, {
+    kind: 'expense', amount: 10, category: '餐饮', note: '工作日咖啡',
+    date: new Date(2026, 0, 2, 10), scheduleRecurrence: 'weekly', scheduleWeekdays: [2, 4]
+  }, now);
+
+  const end = new Date(2026, 0, 14, 10);
+  const occurrences = scheduledOccurrences(snapshot, now, end);
+  const dailyCount = occurrences.filter((item) => item.transaction.note === '每日签到').length;
+  const coffeeCount = occurrences.filter((item) => item.transaction.note === '工作日咖啡').length;
+  assert.equal(dailyCount, 13);
+  assert.equal(coffeeCount, 4);
+  assert.equal(balanceAt(snapshot, end), 1_025);
+  assert.equal(projectedBalance(snapshot, end, now), 1_025);
+});
+
+test('keeps month-end schedules anchored after shorter months', () => {
+  const now = new Date(2026, 0, 1, 9);
+  let snapshot = defaultSnapshot(now);
+  snapshot = addScheduledTransaction(snapshot, {
+    kind: 'income', amount: 1, category: '其他收入', note: '月末',
+    date: new Date(2026, 0, 31, 9), scheduleRecurrence: 'monthly', scheduleWeekdays: []
+  }, now);
+  const occurrences = scheduledOccurrences(snapshot, now, new Date(2026, 2, 31, 9));
+  assert.deepEqual(occurrences.map((item) => [item.date.getMonth() + 1, item.date.getDate()]), [
+    [1, 31], [2, 28], [3, 31]
+  ]);
 });

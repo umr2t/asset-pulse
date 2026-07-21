@@ -27,6 +27,7 @@ struct ContentView: View {
     @State private var selection: SidebarItem? = .dashboard
     @State private var now = Date()
     @State private var showingAddTransaction = false
+    @State private var showingScheduledTransaction = false
     @State private var showingSettings = false
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -66,6 +67,16 @@ struct ContentView: View {
                 .help("追加一笔收支")
 
                 Button {
+                    showingScheduledTransaction = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "calendar.badge.plus")
+                        Text("预约入账")
+                    }
+                }
+                .help("创建单次或周期预约")
+
+                Button {
                     showingSettings = true
                 } label: {
                     HStack(spacing: 5) {
@@ -80,10 +91,15 @@ struct ContentView: View {
             AddTransactionView()
                 .environmentObject(store)
         }
+        .sheet(isPresented: $showingScheduledTransaction) {
+            ScheduledTransactionView()
+                .environmentObject(store)
+        }
         .sheet(isPresented: $showingSettings) {
             FinanceSettingsView(
                 initialIncome: store.snapshot.monthlyIncome,
                 initialExpense: store.snapshot.monthlyExpense,
+                initialAnnualReturnRate: store.snapshot.annualReturnRate,
                 initialBalance: store.balance(at: now),
                 initialCurrency: store.snapshot.currencyCode
             )

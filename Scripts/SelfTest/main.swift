@@ -61,6 +61,22 @@ decoder.dateDecodingStrategy = .iso8601
 let restored = try decoder.decode(FinanceSnapshot.self, from: data)
 require(abs(FinancialEngine.balance(for: restored, at: januaryStart, calendar: calendar) - 874.5) < 0.0001, "transaction balance")
 require(restored.transactions.first?.note == "键盘", "ledger persistence")
+require(restored.transactions.first?.isScheduled == false, "transaction scheduling persistence")
+
+let legacyJSON = """
+{
+  "version": 1,
+  "monthlyIncome": 10000,
+  "monthlyExpense": 5000,
+  "balanceBase": 20000,
+  "balanceAnchor": "2026-01-01T00:00:00Z",
+  "currencyCode": "CNY",
+  "transactions": []
+}
+""".data(using: .utf8)!
+let migrated = try decoder.decode(FinanceSnapshot.self, from: legacyJSON)
+require(migrated.version == 4, "snapshot migration version")
+require(migrated.annualReturnRate == 0, "legacy annual return default")
 
 let projectionSnapshot = FinanceSnapshot(
     monthlyIncome: 20_000,
@@ -77,4 +93,188 @@ let longRangeProjection = FinancialEngine.projections(
 require(longRangeProjection.count == 361, "360-month projection")
 require((longRangeProjection.last?.balance ?? 0) > longRangeProjection[0].balance, "projection trend")
 
-print("AssetPulse self-test passed: accrual, persistence, and long-range projection")
+let oneYearLater = calendar.date(byAdding: .year, value: 1, to: januaryStart)!
+let returnSnapshot = FinanceSnapshot(
+    monthlyIncome: 20_000,
+    monthlyExpense: 8_000,
+    annualReturnRate: 0.12,
+    balanceBase: 100_000,
+    balanceAnchor: januaryStart
+)
+let projectedWithReturn = FinancialEngine.projectedBalance(
+    for: returnSnapshot,
+    from: januaryStart,
+    to: oneYearLater,
+    calendar: calendar
+)
+require(projectedWithReturn > 100_000 + (20_000 - 8_000) * 12, "annual return projection")
+
+let coffeeFirst = LedgerTransaction(
+    kind: .expense,
+    amount: 10,
+    category: "餐饮",
+    note: "咖啡",
+    date: januaryStart
+)
+let coffeeSecondDate = calendar.date(byAdding: .day, value: 7, to: januaryStart)!
+let coffeeSecond = LedgerTransaction(
+    kind: .expense,
+    amount: 10,
+    category: "餐饮",
+    note: "咖啡",
+    date: coffeeSecondDate
+)
+let patternForecastStart = calendar.date(byAdding: .day, value: 8, to: januaryStart)!
+let patternForecastEnd = calendar.date(byAdding: .day, value: 28, to: januaryStart)!
+let patternSnapshot = FinanceSnapshot(
+    balanceBase: 100,
+    balanceAnchor: patternForecastStart,
+    transactions: [coffeeFirst, coffeeSecond]
+)
+let coffeePatterns = FinancialEngine.recurringLedgerPatterns(
+    for: patternSnapshot,
+    at: patternForecastStart,
+    calendar: calendar
+)
+require(coffeePatterns.count == 1, "weekly ledger pattern detection")
+require(coffeePatterns[0].recurrence == .weekly, "weekly cadence fitting")
+require(coffeePatterns[0].amount == 10, "pattern amount fitting")
+require(
+    FinancialEngine.projectedBalance(
+        for: patternSnapshot,
+        from: patternForecastStart,
+        to: patternForecastEnd,
+        calendar: calendar
+    ) == 70,
+    "weekly ledger pattern forecast"
+)
+
+let coffeeThirdDate = calendar.date(byAdding: .day, value: 14, to: januaryStart)!
+let fittedSnapshot = FinanceSnapshot(
+    balanceBase: 90,
+    balanceAnchor: coffeeThirdDate,
+    transactions: [
+        coffeeFirst,
+        coffeeSecond,
+        LedgerTransaction(
+            kind: .expense,
+            amount: 10,
+            category: "餐饮",
+            note: "咖啡",
+            date: coffeeThirdDate
+        )
+    ]
+)
+let nextCoffeeDate = calendar.date(byAdding: .day, value: 21, to: januaryStart)!
+require(
+    FinancialEngine.projectedBalance(
+        for: fittedSnapshot,
+        from: coffeeThirdDate,
+        to: nextCoffeeDate,
+        calendar: calendar
+    ) == 80,
+    "actual entry replaces the fitted occurrence"
+)
+
+let scheduledDate = calendar.date(byAdding: .year, value: 1, to: januaryStart)!
+let scheduledExpense = LedgerTransaction(
+    kind: .expense,
+    amount: 1_000_000,
+    category: "购房",
+    date: scheduledDate,
+    isScheduled: true
+)
+let scheduledSnapshot = FinanceSnapshot(
+    balanceBase: 1_200_000,
+    balanceAnchor: januaryStart,
+    transactions: [scheduledExpense]
+)
+let beforeScheduledDate = scheduledDate.addingTimeInterval(-1)
+require(
+    FinancialEngine.balance(for: scheduledSnapshot, at: beforeScheduledDate, calendar: calendar) == 1_200_000,
+    "scheduled transaction stays out of current balance"
+)
+require(
+    FinancialEngine.balance(for: scheduledSnapshot, at: scheduledDate, calendar: calendar) == 200_000,
+    "scheduled transaction enters balance when due"
+)
+require(
+    FinancialEngine.projectedBalance(
+        for: scheduledSnapshot,
+        from: januaryStart,
+        to: scheduledDate,
+        calendar: calendar
+    ) == 200_000,
+    "scheduled transaction appears in projection"
+)
+
+let recurringStart = calendar.date(from: DateComponents(year: 2026, month: 1, day: 2, hour: 9))!
+let recurringEnd = calendar.date(from: DateComponents(year: 2026, month: 1, day: 14, hour: 10))!
+let dailyIncome = LedgerTransaction(
+    kind: .income,
+    amount: 5,
+    category: "其他收入",
+    note: "每日签到",
+    date: recurringStart,
+    isScheduled: true,
+    scheduleRecurrence: .daily
+)
+let weeklyCoffee = LedgerTransaction(
+    kind: .expense,
+    amount: 10,
+    category: "餐饮",
+    note: "工作日咖啡",
+    date: recurringStart.addingTimeInterval(3_600),
+    isScheduled: true,
+    scheduleRecurrence: .weekly,
+    scheduleWeekdays: [2, 4]
+)
+let recurringScheduleSnapshot = FinanceSnapshot(
+    balanceBase: 1_000,
+    balanceAnchor: januaryStart.addingTimeInterval(9 * 3_600),
+    transactions: [dailyIncome, weeklyCoffee]
+)
+let scheduledOccurrences = FinancialEngine.scheduledOccurrences(
+    for: recurringScheduleSnapshot,
+    after: recurringScheduleSnapshot.balanceAnchor,
+    through: recurringEnd,
+    calendar: calendar
+)
+require(scheduledOccurrences.filter { $0.transaction.note == "每日签到" }.count == 13, "daily schedule")
+require(scheduledOccurrences.filter { $0.transaction.note == "工作日咖啡" }.count == 4, "weekday schedule")
+require(
+    FinancialEngine.balance(for: recurringScheduleSnapshot, at: recurringEnd, calendar: calendar) == 1_025,
+    "recurring schedules enter live balance"
+)
+require(
+    FinancialEngine.projectedBalance(
+        for: recurringScheduleSnapshot,
+        from: recurringScheduleSnapshot.balanceAnchor,
+        to: recurringEnd,
+        calendar: calendar
+    ) == 1_025,
+    "recurring schedules enter projection"
+)
+
+let monthEndSchedule = LedgerTransaction(
+    kind: .income,
+    amount: 1,
+    category: "其他收入",
+    note: "月末",
+    date: calendar.date(from: DateComponents(year: 2026, month: 1, day: 31, hour: 9))!,
+    isScheduled: true,
+    scheduleRecurrence: .monthly
+)
+let marchEnd = calendar.date(from: DateComponents(year: 2026, month: 3, day: 31, hour: 9))!
+let monthEndOccurrences = FinancialEngine.scheduledOccurrences(
+    for: monthEndSchedule,
+    after: januaryStart,
+    through: marchEnd,
+    calendar: calendar
+)
+require(
+    monthEndOccurrences.map { calendar.component(.day, from: $0.date) } == [31, 28, 31],
+    "month-end schedules stay anchored"
+)
+
+print("AssetPulse self-test passed: accrual, migration, pattern fitting, investment forecast, recurring scheduling, and long-range projection")

@@ -1,22 +1,22 @@
 <div align="center">
-  <img src="Apps/Windows/assets/icon.png" width="112" alt="Asset Pulse icon">
+  <img src="Apps/Windows/assets/icon.png" width="112" alt="资产脉搏图标">
   <h1>资产脉搏 · Asset Pulse</h1>
-  <p><strong>让每一秒的现金流，都在你的资产负债表里发生。</strong></p>
-  <p>Watch your money move, one second at a time.</p>
+  <p><strong>看见今天每一秒的变化，也提前看见一年后的重要决定。</strong></p>
+  <p>一款本地优先、无需注册的实时个人资产负债表，支持 macOS 与 Windows。</p>
 
   <p>
     <img alt="macOS" src="https://img.shields.io/badge/macOS-14%2B-17202A?logo=apple&logoColor=white">
     <img alt="Windows" src="https://img.shields.io/badge/Windows-10%2F11-286EC5?logo=windows&logoColor=white">
-    <img alt="Local first" src="https://img.shields.io/badge/data-local--only-159B69">
+    <img alt="Local first" src="https://img.shields.io/badge/财务数据-只存本机-159B69">
     <img alt="License" src="https://img.shields.io/badge/license-MIT-CE8D17">
   </p>
 
   <p>
     <a href="https://github.com/umr2t/asset-pulse/releases/latest"><strong>下载最新版本</strong></a>
     ·
-    <a href="#核心体验">功能</a>
+    <a href="#为什么值得试试">为什么值得试</a>
     ·
-    <a href="#隐私">隐私</a>
+    <a href="#预测是怎样算出来的">预测口径</a>
     ·
     <a href="#english">English</a>
   </p>
@@ -24,38 +24,101 @@
 
 | macOS | Windows |
 | --- | --- |
-| ![Asset Pulse on macOS](docs/images/macos-dashboard.png) | ![Asset Pulse on Windows](docs/images/windows-dashboard.png) |
+| ![资产脉搏 macOS 资产总览](docs/images/macos-dashboard.png) | ![资产脉搏 Windows 资产总览](docs/images/windows-dashboard.png) |
 
-## 它解决什么
+## 不只是回顾过去
 
-传统记账工具告诉你“过去花了什么”，资产脉搏更关心“此刻的财务状态正在如何变化”。输入月度收入、月度支出和当前存款后，它会把现金流均匀折算到每一秒，持续更新实时净资产；临时奖金、购物、退款等单笔流水也可以随时追加。
+大多数记账工具擅长回答“钱花到哪里去了”。但做决定时，你往往更想知道：
 
-**无需注册、无需联网、没有广告、没有财务数据上传。**
+- 我的净资产此刻是多少，每秒正在增加还是减少？
+- 按现在的收入、支出和投资收益，半年后会到哪里？
+- 一年后买房支出 100 万，现在的现金流能不能接住？
+
+资产脉搏把这些问题放在同一张资产负债表里。输入月度收入、月度支出和当前存款，余额会按真实月份时长持续结算；普通记账自动使用当前时间并立即校正预测起点；未来的大额收支和周期账单则可以提前预约，在预测中看见、到期后自动入账。
+
+**无需账户，无需联网，没有广告，也不会上传你的财务数据。**
 
 ## 下载
 
-前往 [Releases](https://github.com/umr2t/asset-pulse/releases/latest) 下载适合你的版本：
+前往 [GitHub Releases](https://github.com/umr2t/asset-pulse/releases/latest)，选择适合你的版本：
 
 | 平台 | 推荐文件 | 支持范围 |
 | --- | --- | --- |
-| macOS | `AssetPulse-macOS-1.1.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
-| Windows | `AssetPulse-Setup-1.1.0-x64.exe` | Windows 10/11 64 位安装版 |
-| Windows 免安装 | `AssetPulse-Portable-1.1.0-x64.exe` | 下载后直接运行 |
+| macOS | `AssetPulse-macOS-1.2.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
+| Windows | `AssetPulse-Setup-1.2.0-x64.exe` | Windows 10/11 64 位安装版 |
+| Windows 免安装 | `AssetPulse-Portable-1.2.0-x64.exe` | 下载后直接运行 |
 
-> 当前公开安装包尚未购买商业代码签名证书。Windows SmartScreen 或 macOS Gatekeeper 可能在首次打开时显示提示，请仅从本仓库 Releases 下载并核对发布页校验值。
+> 安装包目前没有商业代码签名证书，Windows SmartScreen 或 macOS Gatekeeper 可能在首次打开时提示风险。请只从本仓库 Releases 下载，并使用发布页中的 `SHA256.txt` 核对文件完整性。
 
-## 核心体验
+## 为什么值得试试
 
-- **实时净资产**：余额显示 4 位小数，每秒持续变化。
-- **秒级现金流**：收入、支出和净变化精确到 6 位小数。
-- **资产与负债**：总存款可输入负数，负债状态一眼可见。
-- **月度计划**：统一管理月收入、月支出、当前余额和货币。
-- **单笔流水**：记录分类、金额、时间与备注，余额同步结算。
-- **清晰台账**：支持搜索、收入/支出筛选、批量选择和删除。
-- **月底资产预估**：直接查看月底预计净资产、剩余计划净流入和本月预计净流入。
-- **交互趋势预测**：拖动时间轴、滚轮或触控板缩放，在未来 30 年内查看任意时间范围。
-- **离线持续结算**：关闭应用后再次打开，期间的连续现金流不会丢失。
-- **多币种**：支持 CNY、USD、HKD、EUR、JPY、GBP。
+### 1. 让资产变化变得有感觉
+
+实时净资产保留 4 位小数，收入、支出与净变化精确到每秒 6 位小数。它不是为了制造焦虑，而是把抽象的月收入与月支出变成一个能直接感知的财务速度。
+
+### 2. 把真实生活写进预测
+
+预测不再只用“月收入减月支出”画一条直线。资产脉搏会从所有已发生流水共同形成的实时余额出发，识别重复台账中的周期规律，再综合月度计划、未来预约账和你设置的投资年化收益率；正资产参与复利，负债不会被误当作可投资资产。
+
+例如连续记录两次相隔约 7 天的“咖啡 ¥10”，模型会识别为每周支出，并在后续预测中每周扣除 ¥10。下一周真实记录再次出现时，该笔实际流水会校准余额与规律，预测从新的真实状态继续向后延伸。
+
+### 3. 在花钱之前，先看看未来
+
+点击独立的“预约入账”，就能安排一笔尚未发生的收入或支出。单次预约会显示为“待发生”，不会提前改变当前净资产，但会在预测日期形成明确的余额跳变；时间到达后自动计入实时余额。
+
+打开“周期预约”后，还可以选择每天、每周、每月或每年。每周支持同时选择周一到周日中的多个日期，例如把通勤设置为每周一到周五，把兼职收入设置为每周六。所有期次都会进入实时余额、本月合计和现金流预测。
+
+适合提前放入买房首付、装修、旅行、学费、年终奖或保险年缴，让计划从一句“以后要花”变成可观察的现金流事件。
+
+![预约的大额支出在未来现金流中形成清晰跳变](docs/images/windows-scheduled-forecast.png)
+
+### 4. 一张图看近一个月，也看未来 30 年
+
+现金流图支持拖动、滚轮、触控板与按钮缩放。采样点密度会随可见范围自动调整，短期保留细节，长期减少噪声；纵轴也会根据当前窗口重新留白，不让末端数据贴住边界。
+
+## 核心能力
+
+| 能力 | 你会得到什么 |
+| --- | --- |
+| 实时资产负债表 | 正数显示净资产，负数自然显示净负债，关闭应用后仍连续结算 |
+| 月度财务设置 | 管理收入、支出、余额、投资年化收益与六种常用货币 |
+| 实时与预约流水 | 普通记账自动记录当前时间；预约支持单次、每天、每周多选星期、每月和每年，到期自动入账 |
+| 清晰台账 | 搜索、收入/支出筛选、待发生状态、批量选择与删除 |
+| 月底资产预估 | 查看月底预计余额、剩余预计变化、本月待执行预约净额与收益参数 |
+| 交互现金流预测 | 任意拖动和缩放，预约事件以独立标记显示，最长覆盖 30 年 |
+| macOS 桌面小组件 | 小号/中号组件显示净资产、现金流速度和下一笔预约账 |
+| 本地持久化 | JSON 原子写入；Windows 额外保留本地备份，不依赖云服务 |
+
+## macOS 桌面小组件
+
+安装并至少打开一次资产脉搏后，在 macOS 桌面右键选择“编辑小组件”，搜索“资产脉搏”，即可添加小号或中号组件。组件金额使用系统隐私敏感标记，并从主应用的本地共享快照读取数据。
+
+WidgetKit 会根据系统时间线与刷新预算更新组件，不允许普通桌面组件每秒唤醒；因此组件显示最近刷新时刻与“每秒净变化”，主应用内仍保持真正的每秒实时结算。详见 [Apple WidgetKit 文档](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)。
+
+Windows 也有系统组件，但当前第三方组件位于 Widgets Board，并要求应用注册为带包的 Win32 或 PWA Widget Provider。现有 NSIS 安装版与免安装版会继续保持轻量兼容，Windows 系统组件计划在引入 MSIX 发布通道后提供。详见 [Microsoft Windows Widgets 文档](https://learn.microsoft.com/windows/apps/design/widgets/)。
+
+## 预测是怎样算出来的
+
+资产脉搏希望预测“有用且可解释”，因此口径保持透明：
+
+1. 从当前实时余额开始。
+2. 按每个自然月的实际秒数累计月度收入与支出。
+3. 对相同类型、分类和备注的重复流水拟合周期；没有备注时使用相同金额归组。目前支持每天、每周、每两周、每月、每季度和每年，至少需要两笔记录，预测金额取近期中位数。
+4. 当新的真实流水符合规律时，它会校准当前余额并成为下一轮预测的时间锚点，不会与同一期预测重复扣算。
+5. 对正余额按设置的年化收益率进行时间复利，现金流按分段中点近似进入投资余额。
+6. 用户主动创建的单次或周期预约按设定日历逐次发生；每周预约支持多选星期，月末与闰年按自然日处理。
+
+图中曲线下方的淡蓝填充只用于强化趋势，并始终延伸到绘图区底部；它不表示置信区间、风险范围或额外可用金额。
+
+这是一套个人现金流情景预测，不是市场价格预测，也不构成投资建议。把收益率设为 `0%`，就可以只观察收入与支出本身。
+
+## 三步开始
+
+1. 在“月度设置”中填写收入、支出、当前总存款和年化收益率。
+2. 用“记一笔”按当前时间补充日常流水，或用“预约入账”安排单次及周期收支。
+3. 在现金流预测中拖动和缩放，观察不同时间范围与计划事件。
+
+所有修改会立即持久化到本机，无需手动保存。
 
 ## 隐私
 
@@ -64,36 +127,34 @@
 - 不创建账户，不连接云端，不集成统计或广告 SDK。
 - macOS 数据保存在 `~/Library/Application Support/AssetPulse/finance.json`。
 - Windows 数据保存在当前用户的 AppData 应用目录。
-- 保存前会保留一份本地备份，安装包不包含开发者或其他用户的财务数据。
+- 安装包不包含开发者或其他用户的财务数据。
+
+项目源码公开，你可以检查数据模型、持久化和预测算法，也可以完全离线使用。
 
 ## 技术实现
 
-| 客户端 | 技术 | 持久化 |
+| 客户端 | 技术 | 持久化与图表 |
 | --- | --- | --- |
-| macOS | SwiftUI + Swift Charts | 原子写入 JSON |
-| Windows | Electron + Chart.js + Lucide | 隔离 IPC + JSON 备份 |
+| macOS | SwiftUI | Swift Charts + 原子 JSON 写入 |
+| Windows | Electron | Chart.js + 隔离 IPC + JSON 备份 |
 
-财务引擎使用“余额锚点 + 按当月实际秒数折算的连续现金流”。跨越不同长度的月份时会分段计算，而不是假设每个月固定 30 天。
-
-## 从源码构建
-
-### macOS
+### 从源码构建
 
 ```bash
+# macOS
 swift build
 Scripts/build_release.sh
 ```
 
-### Windows
-
 ```powershell
+# Windows
 cd Apps/Windows
 pnpm install --frozen-lockfile
 pnpm test
 pnpm dist:win
 ```
 
-推送 `v*` 标签后，[GitHub Actions](.github/workflows/release.yml) 会在真实的 macOS 与 Windows runner 上构建并创建 Release。
+推送 `v*` 标签后，[GitHub Actions](.github/workflows/release.yml) 会在真实的 macOS 与 Windows runner 上构建并发布安装包。欢迎提交 Issue、功能建议和 Pull Request；参与前请阅读 [贡献指南](CONTRIBUTING.md) 与 [安全策略](SECURITY.md)。
 
 ## 路线图
 
@@ -101,20 +162,19 @@ pnpm dist:win
 - 多账户与资产类别
 - 月度历史快照和更丰富的统计
 - Windows ARM64
+- Windows MSIX 与 Widgets Board 组件
 - 主题与更多语言
-
-欢迎提交 Issue、功能建议和 Pull Request。开始前请阅读 [贡献指南](CONTRIBUTING.md) 与 [安全策略](SECURITY.md)。
 
 ## English
 
-Asset Pulse is a private, real-time personal balance sheet for macOS and Windows. Enter your monthly income, monthly expenses, and current balance; the app distributes recurring cash flow across every second and keeps your live net worth moving. One-off income and expenses go into a searchable ledger and immediately affect the balance.
+**Asset Pulse is a private, real-time personal balance sheet for macOS and Windows.** It shows your current net worth moving every second, then helps you explore where today's cash-flow habits and tomorrow's major plans may lead.
 
-**No account. No cloud. No tracking.** Your financial data stays in a local JSON file on your computer.
+Unlike a ledger that only looks backward, Asset Pulse starts from the live balance shaped by every recorded transaction and fits repeated entries into daily, weekly, biweekly, monthly, quarterly, or yearly patterns. It then combines those learned patterns with recurring monthly cash flow, an optional investment return rate, and scheduled future transactions. A planned home purchase or annual bonus appears in the forecast today, stays out of live net worth until its due time, and is applied automatically when that time arrives.
 
-Highlights include four-decimal live net worth, six-decimal per-second rates, debt-aware balances, month-end net worth estimates, a clear transaction ledger, draggable and zoomable forecasts up to 30 years, multiple currencies, and offline accrual across app restarts.
+The forecast can be dragged and zoomed from one month to 30 years. Sampling density and vertical padding adapt to the visible range, so both short-term details and long-term direction remain readable. The macOS build also includes small and medium WidgetKit desktop widgets for glanceable net worth, cash-flow speed, and the next scheduled entry.
 
-Download the latest macOS or Windows package from [Releases](https://github.com/umr2t/asset-pulse/releases/latest).
+**No account. No cloud. No tracking.** Financial data stays in a local JSON file on your computer. Download the latest macOS or Windows build from [Releases](https://github.com/umr2t/asset-pulse/releases/latest).
 
 ## License
 
-[MIT](LICENSE). This project is a personal finance visualization tool and does not provide financial advice.
+[MIT](LICENSE). Asset Pulse is a personal finance visualization tool and does not provide financial advice.

@@ -2,13 +2,20 @@ import Chart from 'chart.js/auto';
 import zoomPlugin from 'chartjs-plugin-zoom';
 import { createIcons, icons } from 'lucide';
 import {
+  addScheduledTransaction,
   addTransaction,
   balanceAt,
   defaultSnapshot,
   deleteTransactions,
   ledgerSummary,
   normalizeSnapshot,
-  projections,
+  projectedBalance,
+  projectionSeries,
+  recurringLedgerPatterns,
+  nextScheduledOccurrence,
+  scheduleTitle,
+  scheduledOccurrences,
+  scheduledOccurrencesForTransaction,
   secondsInMonth,
   updateConfiguration
 } from '../finance.mjs';
@@ -16,17 +23,22 @@ import {
 Chart.register(zoomPlugin);
 
 const incomeCategories = ['工资', '奖金', '投资收益', '副业', '退款', '其他收入'];
-const expenseCategories = ['餐饮', '居住', '交通', '购物', '娱乐', '医疗', '教育', '人情', '其他支出'];
+const expenseCategories = ['餐饮', '居住', '购房', '交通', '购物', '娱乐', '医疗', '教育', '人情', '大额计划', '其他支出'];
 const projectionMaximumMonths = 360;
+const millisecondsPerDay = 86_400_000;
 
 let snapshot = defaultSnapshot();
 let now = new Date();
 let ledgerFilter = 'all';
 let transactionKind = 'expense';
+let scheduleKind = 'expense';
+let scheduleWeekdays = new Set();
 let selectedTransactions = new Set();
 let projectionChart;
 let compositionChart;
 let toastTimer;
+let projectionAnchorDate = new Date();
+let projectionMaximumDays = 1;
 
 const byId = (id) => document.getElementById(id);
 const refreshIcons = () => createIcons({ icons });
@@ -67,10 +79,12 @@ function isFirstRun() {
 }
 
 function currentMonthTransactions() {
-  return snapshot.transactions.filter((item) => {
+  const recorded = snapshot.transactions.filter((item) => {
     const date = new Date(item.date);
-    return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+    return !item.isScheduled && date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
   });
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  return [...recorded, ...scheduledOccurrences(snapshot, new Date(monthStart.getTime() - 1), now)];
 }
 
 function renderLive() {
@@ -80,15 +94,19 @@ function renderLive() {
   const incomeRate = snapshot.monthlyIncome / seconds;
   const expenseRate = snapshot.monthlyExpense / seconds;
   const netRate = incomeRate - expenseRate;
-  const summary = ledgerSummary(snapshot, now);
-  const ledgerNet = summary.income - summary.expense;
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const futureScheduled = scheduledOccurrences(snapshot, now, monthEnd);
+  const futureScheduledNet = futureScheduled.reduce(
+    (total, occurrence) => total + (occurrence.transaction.kind === 'income'
+      ? occurrence.transaction.amount
+      : -occurrence.transaction.amount),
+    0
+  );
   const todayDay = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const monthEndDay = Date.UTC(now.getFullYear(), now.getMonth() + 1, 1);
   const daysUntilMonthEnd = Math.max(Math.round((monthEndDay - todayDay) / 86_400_000), 0);
-  const monthEndBalance = balanceAt(snapshot, monthEnd);
-  const remainingPlannedNet = monthEndBalance - balance;
-  const monthlyTotalNet = snapshot.monthlyIncome - snapshot.monthlyExpense + ledgerNet;
+  const monthEndBalance = projectedBalance(snapshot, monthEnd, now);
+  const remainingProjectedChange = monthEndBalance - balance;
 
   byId('sidebar-time').textContent = now.toLocaleTimeString('zh-CN', { hour12: false });
   byId('current-date').textContent = now.toLocaleString('zh-CN', {
@@ -104,12 +122,13 @@ function renderLive() {
   byId('month-end-days').textContent = `${daysUntilMonthEnd} 天后`;
   byId('month-end-balance').textContent = money(monthEndBalance, 4);
   byId('month-end-balance').className = `month-end-balance ${monthEndBalance >= 0 ? '' : 'negative'}`;
-  byId('remaining-plan-net').textContent = money(remainingPlannedNet, 2, true);
-  byId('remaining-plan-net').className = remainingPlannedNet >= 0 ? 'positive' : 'negative';
-  byId('month-ledger-net').textContent = money(ledgerNet, 2, true);
-  byId('month-ledger-net').className = ledgerNet >= 0 ? 'signal' : 'negative';
-  byId('month-total-net').textContent = money(monthlyTotalNet, 2, true);
-  byId('month-total-net').className = monthlyTotalNet >= 0 ? 'gold' : 'negative';
+  byId('remaining-projected-change').textContent = money(remainingProjectedChange, 2, true);
+  byId('remaining-projected-change').className = remainingProjectedChange >= 0 ? 'positive' : 'negative';
+  byId('future-scheduled-label').textContent = `本月待执行预约（${futureScheduled.length} 笔）`;
+  byId('future-scheduled-net').textContent = money(futureScheduledNet, 2, true);
+  byId('future-scheduled-net').className = futureScheduledNet >= 0 ? 'signal' : 'negative';
+  byId('annual-return-rate').textContent = `${(snapshot.annualReturnRate * 100).toFixed(2)}%`;
+  byId('annual-return-rate').className = 'gold';
   byId('income-rate').textContent = `每秒 ${money(incomeRate, 6)}`;
   byId('expense-rate').textContent = `每秒 ${money(expenseRate, 6)}`;
   byId('onboarding').classList.toggle('hidden', !isFirstRun());
@@ -119,6 +138,10 @@ function renderDashboard() {
   const summary = ledgerSummary(snapshot, now);
   const ledgerNet = summary.income - summary.expense;
   const monthlyNet = snapshot.monthlyIncome - snapshot.monthlyExpense;
+  const futureScheduledCount = snapshot.transactions.filter(
+    (item) => item.isScheduled && nextScheduledOccurrence(item, now)
+  ).length;
+  const patternCount = recurringLedgerPatterns(snapshot, now).length;
   const monthEntries = currentMonthTransactions();
 
   byId('monthly-income').textContent = money(snapshot.monthlyIncome);
@@ -128,6 +151,7 @@ function renderDashboard() {
   byId('cashflow-status').textContent = monthlyNet >= 0 ? '现金流为正' : '现金流为负';
   byId('monthly-count').textContent = `${monthEntries.length} 笔`;
   byId('monthly-ledger-net').textContent = `净额 ${money(ledgerNet, 2, true)}`;
+  byId('projection-model').textContent = `计划 ${money(monthlyNet, 2, true)} · 规律 ${patternCount} 项 · 预约计划 ${futureScheduledCount} 项 · 年化 ${(snapshot.annualReturnRate * 100).toFixed(2)}%`;
   renderRecent();
   renderCharts();
   renderLive();
@@ -137,12 +161,21 @@ function renderRecent() {
   const recent = snapshot.transactions.slice(0, 5);
   byId('recent-count').textContent = `最近 ${recent.length} 笔`;
   byId('recent-list').innerHTML = recent.length
-    ? recent.map((item) => {
+      ? recent.map((item) => {
         const income = item.kind === 'income';
-        const detail = item.note || new Date(item.date).toLocaleDateString('zh-CN');
+        const nextOccurrence = nextScheduledOccurrence(item, now);
+        const pending = item.isScheduled && ((item.scheduleRecurrence || 'once') !== 'once' || nextOccurrence);
+        const itemDate = new Date(nextOccurrence?.date || item.date).toLocaleDateString('zh-CN');
+        const recurrence = item.isScheduled ? scheduleTitle(item) : '';
+        const detail = item.isScheduled
+          ? `${recurrence} · ${nextOccurrence ? `下次 ${itemDate}` : `已于 ${itemDate} 执行`}${item.note ? ` · ${item.note}` : ''}`
+          : (item.note || itemDate);
+        const badge = item.isScheduled
+          ? `<span class="scheduled-badge">${(item.scheduleRecurrence || 'once') === 'once' ? (pending ? '待发生' : '已执行') : '周期预约'}</span>`
+          : '';
         return `<div class="transaction-row">
           <span class="transaction-icon ${item.kind}"><i data-lucide="${income ? 'arrow-down-left' : 'arrow-up-right'}"></i></span>
-          <div class="transaction-meta"><strong>${escapeHtml(item.category)}</strong><span>${escapeHtml(detail)}</span></div>
+          <div class="transaction-meta"><strong>${escapeHtml(item.category)}${badge}</strong><span>${escapeHtml(detail)}</span></div>
           <strong class="transaction-amount ${income ? 'positive' : 'negative'}">${money(income ? item.amount : -item.amount, 2, true)}</strong>
         </div>`;
       }).join('')
@@ -154,15 +187,17 @@ function chartTextColor() {
   return getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
 }
 
-function projectionDate(offset) {
-  const date = new Date(now);
-  date.setMonth(date.getMonth() + Math.round(offset));
-  return date;
+function projectionDate(dayOffset) {
+  return new Date(projectionAnchorDate.getTime() + dayOffset * millisecondsPerDay);
 }
 
 function projectionSpanLabel(minimum, maximum) {
-  const months = Math.max(Math.round(maximum - minimum), 1);
-  const duration = months >= 12 && months % 12 === 0 ? `${months / 12} 年` : `${months} 个月`;
+  const days = Math.max(maximum - minimum, 1);
+  const months = days / 30.4375;
+  let duration;
+  if (days < 60) duration = `${Math.round(days)} 天`;
+  else if (months < 18) duration = `${months.toFixed(months < 6 ? 1 : 0)} 个月`;
+  else duration = `${(days / 365.2425).toFixed(days < 1_826 ? 1 : 0)} 年`;
   const start = projectionDate(minimum).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit' });
   const end = projectionDate(maximum).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit' });
   return `${duration} · ${start}–${end}`;
@@ -170,14 +205,16 @@ function projectionSpanLabel(minimum, maximum) {
 
 function projectionYBounds(points, minimum, maximum) {
   const values = points
-    .filter((point) => point.x >= minimum - 1 && point.x <= maximum + 1)
+    .filter((point) => point.x >= minimum - 3 && point.x <= maximum + 3)
     .map((point) => point.y);
   const lower = values.length ? Math.min(...values) : 0;
   const upper = values.length ? Math.max(...values) : 1;
   const rawSpan = upper - lower;
   const reference = Math.max(Math.abs(lower), Math.abs(upper), 1);
-  const span = Math.max(rawSpan, reference * 0.15);
-  return { min: lower - span * 0.12, max: upper + span * 0.12 };
+  const span = Math.max(rawSpan, reference * 0.10);
+  const lowerPadding = Math.max(span * 0.16, reference * 0.025);
+  const upperPadding = Math.max(span * 0.30, reference * 0.04);
+  return { min: lower - lowerPadding, max: upper + upperPadding };
 }
 
 function syncProjectionViewport(chart, update = true) {
@@ -190,9 +227,38 @@ function syncProjectionViewport(chart, update = true) {
 }
 
 function renderCharts() {
-  const forecast = projections(snapshot, now, projectionMaximumMonths);
-  const projectionData = forecast.map((point, index) => ({ x: index, y: point.balance }));
-  const initialProjectionBounds = projectionYBounds(projectionData, 0, 6);
+  projectionAnchorDate = new Date(now);
+  const projectionEnd = new Date(projectionAnchorDate);
+  projectionEnd.setMonth(projectionEnd.getMonth() + projectionMaximumMonths);
+  const initialProjectionEnd = new Date(projectionAnchorDate);
+  initialProjectionEnd.setMonth(initialProjectionEnd.getMonth() + 6);
+  projectionMaximumDays = (projectionEnd - projectionAnchorDate) / millisecondsPerDay;
+  const initialProjectionDays = (initialProjectionEnd - projectionAnchorDate) / millisecondsPerDay;
+  const forecast = projectionSeries(snapshot, projectionAnchorDate, projectionEnd, 3);
+  const projectionData = forecast.map((point) => ({
+    x: (point.date - projectionAnchorDate) / millisecondsPerDay,
+    y: point.balance
+  }));
+  const projectionBalanceByTimestamp = new Map(
+    forecast.map((point) => [point.date.getTime(), point.balance])
+  );
+  const scheduledProjectionData = snapshot.transactions
+    .filter((item) => item.isScheduled)
+    .flatMap((item) => {
+      const occurrences = scheduledOccurrencesForTransaction(item, projectionAnchorDate, projectionEnd);
+      const stride = Math.max(Math.ceil(occurrences.length / 500), 1);
+      return occurrences.filter((_, index) => index % stride === 0 || index === occurrences.length - 1);
+    })
+    .map((occurrence) => ({
+      x: (occurrence.date - projectionAnchorDate) / millisecondsPerDay,
+      y: projectionBalanceByTimestamp.get(occurrence.date.getTime())
+        ?? projectedBalance(snapshot, occurrence.date, projectionAnchorDate),
+      kind: occurrence.transaction.kind,
+      amount: occurrence.transaction.amount,
+      category: occurrence.transaction.category,
+      recurrence: scheduleTitle(occurrence.transaction)
+    }));
+  const initialProjectionBounds = projectionYBounds(projectionData, 0, initialProjectionDays);
   const summary = ledgerSummary(snapshot, now);
   const common = {
     responsive: true,
@@ -209,7 +275,41 @@ function renderCharts() {
   projectionChart = new Chart(byId('projection-chart'), {
     type: 'line',
     data: {
-      datasets: [{ data: projectionData, borderColor: '#286ec5', backgroundColor: 'rgba(40,110,197,.12)', borderWidth: 2.5, pointRadius: 2.5, pointBackgroundColor: '#286ec5', cubicInterpolationMode: 'monotone', tension: .2, fill: true }]
+      datasets: [{
+        data: projectionData,
+        borderColor: '#286ec5',
+        backgroundColor(context) {
+          const { chart } = context;
+          const { ctx, chartArea } = chart;
+          if (!chartArea) return 'rgba(40,110,197,.10)';
+          const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+          gradient.addColorStop(0, 'rgba(40,110,197,.14)');
+          gradient.addColorStop(1, 'rgba(40,110,197,.01)');
+          return gradient;
+        },
+        borderWidth: 2.5,
+        pointRadius(context) {
+          const scale = context.chart.scales.x;
+          if (!scale) return 0;
+          const visibleSamples = Math.max((scale.max - scale.min) / 3, 1);
+          const stride = Math.max(Math.ceil(visibleSamples / 12), 1);
+          return context.dataIndex % stride === 0 ? 2.5 : 0;
+        },
+        pointHoverRadius: 4,
+        pointBackgroundColor: '#286ec5',
+        cubicInterpolationMode: 'monotone',
+        tension: .2,
+        fill: 'start'
+      }, {
+        data: scheduledProjectionData,
+        showLine: false,
+        pointRadius: 4.5,
+        pointHoverRadius: 6,
+        pointStyle: 'rectRot',
+        pointBackgroundColor: (context) => context.raw?.kind === 'income' ? '#159b69' : '#df4e4c',
+        pointBorderColor: '#ffffff',
+        pointBorderWidth: 1.5
+      }]
     },
     options: {
       ...common,
@@ -220,12 +320,14 @@ function renderCharts() {
         tooltip: {
           displayColors: false,
           callbacks: {
-            title: (items) => projectionDate(items[0].parsed.x).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long' }),
-            label: (context) => `预计资产 ${money(context.parsed.y)}`
+            title: (items) => projectionDate(items[0].parsed.x).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }),
+            label: (context) => context.datasetIndex === 1
+              ? `${context.raw.recurrence} · ${context.raw.category} ${money(context.raw.kind === 'income' ? context.raw.amount : -context.raw.amount, 2, true)}`
+              : `预计资产 ${money(context.parsed.y)}`
           }
         },
         zoom: {
-          limits: { x: { min: 0, max: projectionMaximumMonths, minRange: 1 } },
+          limits: { x: { min: 0, max: projectionMaximumDays, minRange: 7 } },
           pan: {
             enabled: true,
             mode: 'x',
@@ -244,7 +346,7 @@ function renderCharts() {
         x: {
           type: 'linear',
           min: 0,
-          max: 6,
+          max: initialProjectionDays,
           grid: { display: false },
           border: { display: false },
           ticks: {
@@ -253,7 +355,11 @@ function renderCharts() {
             maxTicksLimit: 7,
             callback(value) {
               const span = this.max - this.min;
-              const options = span > 24 ? { year: 'numeric' } : { year: '2-digit', month: 'short' };
+              const options = span > 730
+                ? { year: 'numeric' }
+                : span < 120
+                  ? { month: 'numeric', day: 'numeric' }
+                  : { year: '2-digit', month: 'short' };
               return projectionDate(value).toLocaleDateString('zh-CN', options);
             }
           }
@@ -272,7 +378,7 @@ function renderCharts() {
   compositionChart = new Chart(byId('composition-chart'), {
     type: 'bar',
     data: {
-      labels: ['计划收入', '计划支出', '单笔收入', '单笔支出'],
+      labels: ['计划收入', '计划支出', '本月单笔收入合计', '本月单笔支出合计'],
       datasets: [{ data: [snapshot.monthlyIncome, snapshot.monthlyExpense, summary.income, summary.expense], backgroundColor: ['#159b69', '#df4e4c', '#286ec5', '#ce8d17'], borderRadius: 3, barThickness: 18 }]
     },
     options: {
@@ -290,7 +396,10 @@ function filteredTransactions() {
   const query = byId('ledger-search').value.trim().toLocaleLowerCase('zh-CN');
   return snapshot.transactions.filter((item) => {
     const typeMatch = ledgerFilter === 'all' || item.kind === ledgerFilter;
-    const searchMatch = !query || item.category.toLocaleLowerCase('zh-CN').includes(query) || item.note.toLocaleLowerCase('zh-CN').includes(query);
+    const searchMatch = !query
+      || item.category.toLocaleLowerCase('zh-CN').includes(query)
+      || item.note.toLocaleLowerCase('zh-CN').includes(query)
+      || scheduleTitle(item).toLocaleLowerCase('zh-CN').includes(query);
     return typeMatch && searchMatch;
   });
 }
@@ -307,9 +416,19 @@ function renderLedger() {
   byId('ledger-empty').classList.toggle('hidden', entries.length > 0);
   byId('ledger-body').innerHTML = entries.map((item) => {
     const income = item.kind === 'income';
+    const nextOccurrence = nextScheduledOccurrence(item, now);
+    const recurring = item.isScheduled && (item.scheduleRecurrence || 'once') !== 'once';
+    const pending = item.isScheduled && (recurring || nextOccurrence);
+    const status = !item.isScheduled
+      ? '已入账'
+      : recurring
+        ? scheduleTitle(item)
+        : pending ? '待发生' : '已执行';
+    const displayDate = new Date(nextOccurrence?.date || item.date);
     return `<tr>
       <td class="check-cell"><input type="checkbox" data-transaction-id="${escapeHtml(item.id)}" ${selectedTransactions.has(item.id) ? 'checked' : ''} aria-label="选择流水"></td>
-      <td>${new Date(item.date).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+      <td>${displayDate.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+      <td class="${pending ? 'signal' : ''}">${escapeHtml(status)}</td>
       <td><span class="type-label ${income ? 'positive' : 'negative'}"><i data-lucide="${income ? 'arrow-down-left' : 'arrow-up-right'}"></i>${income ? '收入' : '支出'}</span></td>
       <td><strong>${escapeHtml(item.category)}</strong></td>
       <td>${escapeHtml(item.note || '-')}</td>
@@ -353,10 +472,23 @@ function switchView(view) {
 function openSettings() {
   byId('settings-income').value = snapshot.monthlyIncome;
   byId('settings-expense').value = snapshot.monthlyExpense;
+  byId('settings-return').value = (snapshot.annualReturnRate * 100).toFixed(2);
   byId('settings-balance').value = balanceAt(snapshot, new Date()).toFixed(2);
   byId('settings-currency').value = snapshot.currencyCode;
+  renderPatternPreview();
   updateRatePreview();
   byId('settings-dialog').showModal();
+}
+
+function renderPatternPreview() {
+  const patterns = recurringLedgerPatterns(snapshot, new Date());
+  byId('settings-pattern-list').innerHTML = patterns.length
+    ? patterns.slice(0, 5).map((pattern) => {
+        const label = pattern.note || pattern.category;
+        const amount = pattern.kind === 'income' ? pattern.amount : -pattern.amount;
+        return `<div><strong>${escapeHtml(label)}</strong><span class="${pattern.kind === 'income' ? 'positive' : 'negative'}">${pattern.recurrence.title} ${money(amount, 2, true)}</span></div>`;
+      }).join('')
+    : '尚未识别';
 }
 
 function localDateTimeValue(date = new Date()) {
@@ -364,19 +496,52 @@ function localDateTimeValue(date = new Date()) {
   return new Date(date - offset).toISOString().slice(0, 16);
 }
 
-function updateCategories() {
+function updateTransactionCategories() {
   const categories = transactionKind === 'income' ? incomeCategories : expenseCategories;
   byId('transaction-category').innerHTML = categories.map((item) => `<option>${item}</option>`).join('');
 }
 
+function updateScheduleCategories() {
+  const categories = scheduleKind === 'income' ? incomeCategories : expenseCategories;
+  byId('schedule-category').innerHTML = categories.map((item) => `<option>${item}</option>`).join('');
+}
+
 function openTransaction() {
   transactionKind = 'expense';
-  document.querySelectorAll('[data-kind]').forEach((button) => button.classList.toggle('active', button.dataset.kind === transactionKind));
+  document.querySelectorAll('[data-transaction-kind]').forEach((button) => button.classList.toggle('active', button.dataset.transactionKind === transactionKind));
   byId('transaction-form').reset();
-  byId('transaction-date').value = localDateTimeValue();
-  updateCategories();
+  updateTransactionCategories();
   byId('transaction-dialog').showModal();
   setTimeout(() => byId('transaction-amount').focus(), 50);
+}
+
+function updateScheduleRecurrenceUI() {
+  const recurring = byId('schedule-recurring').checked;
+  byId('schedule-recurring-fields').classList.toggle('hidden', !recurring);
+  byId('schedule-weekdays').classList.toggle('hidden', !recurring || byId('schedule-recurrence').value !== 'weekly');
+  byId('schedule-date-label').textContent = recurring ? '首次发生时间' : '发生时间';
+}
+
+function renderScheduleWeekdays() {
+  document.querySelectorAll('[data-weekday]').forEach((button) => {
+    button.classList.toggle('active', scheduleWeekdays.has(Number(button.dataset.weekday)));
+  });
+}
+
+function openSchedule() {
+  scheduleKind = 'expense';
+  byId('schedule-form').reset();
+  const start = new Date(Date.now() + 3_600_000);
+  byId('schedule-date').value = localDateTimeValue(start);
+  byId('schedule-date').min = localDateTimeValue(new Date(Date.now() + 60_000));
+  byId('schedule-recurrence').value = 'weekly';
+  scheduleWeekdays = new Set([start.getDay() + 1]);
+  document.querySelectorAll('[data-schedule-kind]').forEach((button) => button.classList.toggle('active', button.dataset.scheduleKind === scheduleKind));
+  updateScheduleCategories();
+  updateScheduleRecurrenceUI();
+  renderScheduleWeekdays();
+  byId('schedule-dialog').showModal();
+  setTimeout(() => byId('schedule-amount').focus(), 50);
 }
 
 function updateRatePreview() {
@@ -395,6 +560,7 @@ function bindEvents() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.view)));
   document.querySelectorAll('[data-action="settings"]').forEach((button) => button.addEventListener('click', openSettings));
   document.querySelectorAll('[data-action="add"]').forEach((button) => button.addEventListener('click', openTransaction));
+  document.querySelectorAll('[data-action="schedule"]').forEach((button) => button.addEventListener('click', openSchedule));
   document.querySelectorAll('dialog [data-close]').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));
   document.querySelectorAll('[data-chart-action]').forEach((button) => button.addEventListener('click', () => {
     if (!projectionChart) return;
@@ -417,6 +583,7 @@ function bindEvents() {
     snapshot = updateConfiguration(snapshot, {
       monthlyIncome: byId('settings-income').value,
       monthlyExpense: byId('settings-expense').value,
+      annualReturnRate: Number(byId('settings-return').value) / 100,
       currentBalance: byId('settings-balance').value,
       currencyCode: byId('settings-currency').value
     }, new Date());
@@ -425,10 +592,10 @@ function bindEvents() {
     await persist('月度数据已更新');
   });
 
-  document.querySelectorAll('[data-kind]').forEach((button) => button.addEventListener('click', () => {
-    transactionKind = button.dataset.kind;
-    document.querySelectorAll('[data-kind]').forEach((item) => item.classList.toggle('active', item === button));
-    updateCategories();
+  document.querySelectorAll('[data-transaction-kind]').forEach((button) => button.addEventListener('click', () => {
+    transactionKind = button.dataset.transactionKind;
+    document.querySelectorAll('[data-transaction-kind]').forEach((item) => item.classList.toggle('active', item === button));
+    updateTransactionCategories();
   }));
   byId('transaction-form').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -436,12 +603,50 @@ function bindEvents() {
       kind: transactionKind,
       amount: byId('transaction-amount').value,
       category: byId('transaction-category').value,
-      note: byId('transaction-note').value,
-      date: byId('transaction-date').value
+      note: byId('transaction-note').value
     }, new Date());
     byId('transaction-dialog').close();
     renderAll();
     await persist('流水已记入台账');
+  });
+
+  document.querySelectorAll('[data-schedule-kind]').forEach((button) => button.addEventListener('click', () => {
+    scheduleKind = button.dataset.scheduleKind;
+    document.querySelectorAll('[data-schedule-kind]').forEach((item) => item.classList.toggle('active', item === button));
+    updateScheduleCategories();
+  }));
+  byId('schedule-recurring').addEventListener('change', updateScheduleRecurrenceUI);
+  byId('schedule-recurrence').addEventListener('change', updateScheduleRecurrenceUI);
+  document.querySelectorAll('[data-weekday]').forEach((button) => button.addEventListener('click', () => {
+    const weekday = Number(button.dataset.weekday);
+    scheduleWeekdays.has(weekday) ? scheduleWeekdays.delete(weekday) : scheduleWeekdays.add(weekday);
+    renderScheduleWeekdays();
+  }));
+  byId('schedule-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const recurring = byId('schedule-recurring').checked;
+    const recurrence = recurring ? byId('schedule-recurrence').value : 'once';
+    if (recurrence === 'weekly' && scheduleWeekdays.size === 0) {
+      showToast('请至少选择一个重复星期');
+      return;
+    }
+    const beforeCount = snapshot.transactions.length;
+    snapshot = addScheduledTransaction(snapshot, {
+      kind: scheduleKind,
+      amount: byId('schedule-amount').value,
+      category: byId('schedule-category').value,
+      note: byId('schedule-note').value,
+      date: byId('schedule-date').value,
+      scheduleRecurrence: recurrence,
+      scheduleWeekdays: [...scheduleWeekdays]
+    }, new Date());
+    if (snapshot.transactions.length === beforeCount) {
+      showToast('预约时间需晚于当前时间');
+      return;
+    }
+    byId('schedule-dialog').close();
+    renderAll();
+    await persist(recurring ? '周期预约已创建' : '预约已创建');
   });
 
   byId('ledger-search').addEventListener('input', renderLedger);
@@ -480,7 +685,13 @@ async function initialize() {
   bindEvents();
   renderAll();
   refreshIcons();
-  setInterval(renderLive, 1000);
+  setInterval(() => {
+    const previousNow = now;
+    renderLive();
+    if (scheduledOccurrences(snapshot, previousNow, now).length > 0) {
+      renderAll();
+    }
+  }, 1000);
 }
 
 initialize();

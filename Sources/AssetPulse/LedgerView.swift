@@ -31,6 +31,7 @@ struct LedgerView: View {
             let searchMatches = query.isEmpty
                 || transaction.category.localizedCaseInsensitiveContains(query)
                 || transaction.note.localizedCaseInsensitiveContains(query)
+                || FinancialEngine.scheduleTitle(for: transaction).localizedCaseInsensitiveContains(query)
             return kindMatches && searchMatches
         }
     }
@@ -40,6 +41,9 @@ struct LedgerView: View {
     }
 
     private var currency: String { store.snapshot.currencyCode }
+    private var patternCount: Int {
+        FinancialEngine.recurringLedgerPatterns(for: store.snapshot, at: now).count
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,7 +64,7 @@ struct LedgerView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("收支台账")
                     .font(.system(size: 26, weight: .semibold))
-                Text("共 \(store.snapshot.transactions.count) 笔记录")
+                Text("共 \(store.snapshot.transactions.count) 笔记录 · 已识别 \(patternCount) 项预测规律")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -86,13 +90,13 @@ struct LedgerView: View {
     private var summaryStrip: some View {
         HStack(spacing: 0) {
             LedgerSummaryCell(
-                title: "本月单笔收入",
+                title: "本月单笔收入合计",
                 value: AppFormat.currency(summary.income, code: currency),
                 color: .assetGreen
             )
             Divider().frame(height: 40)
             LedgerSummaryCell(
-                title: "本月单笔支出",
+                title: "本月单笔支出合计",
                 value: AppFormat.currency(summary.expense, code: currency),
                 color: .expenseCoral
             )
@@ -109,11 +113,33 @@ struct LedgerView: View {
 
     private var table: some View {
         Table(filteredTransactions, selection: $selection) {
-            TableColumn("日期") { transaction in
-                Text(transaction.date, format: .dateTime.year().month().day())
-                    .foregroundStyle(.secondary)
+            TableColumn("发生 / 下次") { transaction in
+                let displayDate = transaction.isScheduled
+                    ? FinancialEngine.nextScheduledOccurrence(for: transaction, after: now)?.date ?? transaction.date
+                    : transaction.date
+                Text(displayDate, format: .dateTime.year().month().day())
+                    .foregroundStyle(transaction.isScheduled ? Color.signalBlue : Color.secondary)
             }
             .width(min: 110, ideal: 130)
+
+            TableColumn("状态 / 周期") { transaction in
+                let isPending = transaction.isScheduled
+                    && (transaction.scheduleRecurrence != .once || transaction.date > now)
+                let title = transaction.isScheduled
+                    ? (transaction.scheduleRecurrence == .once
+                        ? (transaction.date > now ? "待发生" : "已执行")
+                        : FinancialEngine.scheduleTitle(for: transaction))
+                    : "已入账"
+                Label(
+                    title,
+                    systemImage: transaction.scheduleRecurrence == .once
+                        ? (isPending ? "calendar.badge.clock" : "checkmark.circle")
+                        : "repeat"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(isPending ? Color.signalBlue : Color.secondary)
+            }
+            .width(min: 105, ideal: 135)
 
             TableColumn("类型") { transaction in
                 Label(transaction.kind.title, systemImage: transaction.kind.icon)

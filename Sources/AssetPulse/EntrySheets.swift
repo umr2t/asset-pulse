@@ -8,7 +8,6 @@ struct AddTransactionView: View {
     @State private var amount = 0.0
     @State private var category = TransactionKind.expense.categories[0]
     @State private var note = ""
-    @State private var date = Date()
     @FocusState private var amountFocused: Bool
 
     var body: some View {
@@ -46,8 +45,6 @@ struct AddTransactionView: View {
                     }
                 }
 
-                DatePicker("发生日期", selection: $date, displayedComponents: [.date, .hourAndMinute])
-
                 TextField("备注", text: $note, prompt: Text("可选"))
             }
             .formStyle(.grouped)
@@ -64,12 +61,11 @@ struct AddTransactionView: View {
                         kind: kind,
                         amount: amount,
                         category: category,
-                        note: note,
-                        date: date
+                        note: note
                     )
                     dismiss()
                 } label: {
-                    Label("记入台账", systemImage: "checkmark")
+                    Label("立即入账", systemImage: "checkmark")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!amount.isFinite || amount <= 0)
@@ -77,11 +73,155 @@ struct AddTransactionView: View {
             }
             .padding(20)
         }
-        .frame(width: 460, height: 410)
+        .frame(width: 460, height: 360)
         .onAppear { amountFocused = true }
         .onChange(of: kind) { _, newKind in
             category = newKind.categories[0]
         }
+    }
+
+}
+
+struct ScheduledTransactionView: View {
+    @EnvironmentObject private var store: FinanceStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var kind: TransactionKind = .expense
+    @State private var amount = 0.0
+    @State private var category = TransactionKind.expense.categories[0]
+    @State private var note = ""
+    @State private var startDate = Date().addingTimeInterval(3_600)
+    @State private var isRecurring = false
+    @State private var recurrence: ScheduleRecurrence = .weekly
+    @State private var weekdays = Set<Int>()
+    @FocusState private var amountFocused: Bool
+
+    private let recurrenceOptions: [ScheduleRecurrence] = [.daily, .weekly, .monthly, .yearly]
+    private let weekdayOptions = [(2, "一"), (3, "二"), (4, "三"), (5, "四"), (6, "五"), (7, "六"), (1, "日")]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("预约入账")
+                        .font(.title2.weight(.semibold))
+                    Text("未来发生时自动计入资产")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .help("关闭")
+            }
+            .padding(20)
+
+            Divider()
+
+            Form {
+                Picker("类型", selection: $kind) {
+                    ForEach(TransactionKind.allCases) { item in
+                        Label(item.title, systemImage: item.icon).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                TextField("金额", value: $amount, format: .number.precision(.fractionLength(0...2)))
+                    .focused($amountFocused)
+
+                Picker("分类", selection: $category) {
+                    ForEach(kind.categories, id: \.self) { item in
+                        Text(item).tag(item)
+                    }
+                }
+
+                DatePicker(
+                    isRecurring ? "首次发生时间" : "发生时间",
+                    selection: $startDate,
+                    in: Date()...,
+                    displayedComponents: [.date, .hourAndMinute]
+                )
+
+                Toggle("周期预约", isOn: $isRecurring)
+
+                if isRecurring {
+                    Picker("周期", selection: $recurrence) {
+                        ForEach(recurrenceOptions) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+
+                    if recurrence == .weekly {
+                        LabeledContent("重复星期") {
+                            HStack(spacing: 5) {
+                                ForEach(weekdayOptions, id: \.0) { value, title in
+                                    Button(title) {
+                                        if weekdays.contains(value) {
+                                            weekdays.remove(value)
+                                        } else {
+                                            weekdays.insert(value)
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .tint(weekdays.contains(value) ? Color.signalBlue : Color.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TextField("备注", text: $note, prompt: Text("可选"))
+            }
+            .formStyle(.grouped)
+            .padding(.horizontal, 4)
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button("取消") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button {
+                    store.addScheduledTransaction(
+                        kind: kind,
+                        amount: amount,
+                        category: category,
+                        note: note,
+                        startDate: startDate,
+                        recurrence: isRecurring ? recurrence : .once,
+                        weekdays: Array(weekdays)
+                    )
+                    dismiss()
+                } label: {
+                    Label("创建预约", systemImage: isRecurring ? "repeat" : "calendar.badge.plus")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!isValid)
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(20)
+        }
+        .frame(width: 520, height: isRecurring && recurrence == .weekly ? 570 : 520)
+        .onAppear {
+            amountFocused = true
+            if weekdays.isEmpty {
+                weekdays.insert(Calendar.autoupdatingCurrent.component(.weekday, from: startDate))
+            }
+        }
+        .onChange(of: kind) { _, newKind in
+            category = newKind.categories[0]
+        }
+    }
+
+    private var isValid: Bool {
+        amount.isFinite && amount > 0
+            && startDate > Date()
+            && (!isRecurring || recurrence != .weekly || !weekdays.isEmpty)
     }
 }
 
@@ -91,6 +231,7 @@ struct FinanceSettingsView: View {
 
     @State private var monthlyIncome: Double
     @State private var monthlyExpense: Double
+    @State private var annualReturnPercent: Double
     @State private var currentBalance: Double
     @State private var currencyCode: String
 
@@ -99,11 +240,13 @@ struct FinanceSettingsView: View {
     init(
         initialIncome: Double,
         initialExpense: Double,
+        initialAnnualReturnRate: Double,
         initialBalance: Double,
         initialCurrency: String
     ) {
         _monthlyIncome = State(initialValue: initialIncome)
         _monthlyExpense = State(initialValue: initialExpense)
+        _annualReturnPercent = State(initialValue: initialAnnualReturnRate * 100)
         _currentBalance = State(initialValue: initialBalance)
         _currencyCode = State(initialValue: initialCurrency)
     }
@@ -138,6 +281,36 @@ struct FinanceSettingsView: View {
                     }
                 }
 
+                Section("预测参数") {
+                    TextField(
+                        "投资年化收益（%）",
+                        value: $annualReturnPercent,
+                        format: .number.precision(.fractionLength(0...2))
+                    )
+                }
+
+                Section("台账预测规律") {
+                    if ledgerPatterns.isEmpty {
+                        Text("尚未识别")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(ledgerPatterns.prefix(5))) { pattern in
+                            LabeledContent(pattern.note.isEmpty ? pattern.category : pattern.note) {
+                                Text(
+                                    "\(pattern.recurrence.title) "
+                                        + AppFormat.currency(
+                                            pattern.kind == .income ? pattern.amount : -pattern.amount,
+                                            code: currencyCode,
+                                            signed: true
+                                        )
+                                )
+                                .monospacedDigit()
+                                .foregroundStyle(pattern.kind == .income ? Color.assetGreen : Color.expenseCoral)
+                            }
+                        }
+                    }
+                }
+
                 Section("实时速率") {
                     LabeledContent("每秒收入") {
                         Text(AppFormat.rateCurrency(perSecond(monthlyIncome), code: currencyCode))
@@ -167,6 +340,7 @@ struct FinanceSettingsView: View {
                     store.updateConfiguration(
                         monthlyIncome: monthlyIncome,
                         monthlyExpense: monthlyExpense,
+                        annualReturnRate: annualReturnPercent / 100,
                         currentBalance: currentBalance,
                         currencyCode: currencyCode
                     )
@@ -180,13 +354,18 @@ struct FinanceSettingsView: View {
             }
             .padding(20)
         }
-        .frame(width: 500, height: 520)
+        .frame(width: 500, height: 620)
     }
 
     private var isValid: Bool {
         monthlyIncome.isFinite && monthlyIncome >= 0
             && monthlyExpense.isFinite && monthlyExpense >= 0
+            && annualReturnPercent.isFinite && annualReturnPercent >= -99 && annualReturnPercent <= 1_000
             && currentBalance.isFinite
+    }
+
+    private var ledgerPatterns: [LedgerPattern] {
+        FinancialEngine.recurringLedgerPatterns(for: store.snapshot, at: Date())
     }
 
     private func perSecond(_ monthlyValue: Double) -> Double {

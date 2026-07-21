@@ -5,6 +5,7 @@ struct DashboardView: View {
     @EnvironmentObject private var store: FinanceStore
     @State private var projectionVisibleMonths = 6
     @State private var projectionScrollDate = Date()
+    @State private var projectionDragAnchor: Date?
 
     let now: Date
     let onAddTransaction: () -> Void
@@ -21,17 +22,46 @@ struct DashboardView: View {
     private var currency: String { store.snapshot.currencyCode }
     private var calendar: Calendar { .autoupdatingCurrent }
     private var monthEnd: Date { calendar.dateInterval(of: .month, for: now)?.end ?? now }
-    private var monthEndBalance: Double { store.balance(at: monthEnd) }
-    private var remainingPlannedNet: Double {
-        FinancialEngine.recurringAccrual(
+    private var monthEndBalance: Double {
+        FinancialEngine.projectedBalance(
+            for: store.snapshot,
             from: now,
             to: monthEnd,
-            monthlyIncome: store.snapshot.monthlyIncome,
-            monthlyExpense: store.snapshot.monthlyExpense
+            calendar: calendar
         )
     }
-    private var monthlyTotalNet: Double {
-        store.snapshot.monthlyIncome - store.snapshot.monthlyExpense + ledgerSummary.net
+    private var remainingProjectedChange: Double { monthEndBalance - balance }
+    private var activeScheduledPlans: [LedgerTransaction] {
+        store.snapshot.transactions.filter {
+            $0.isScheduled && FinancialEngine.nextScheduledOccurrence(for: $0, after: now, calendar: calendar) != nil
+        }
+    }
+    private var remainingMonthScheduledOccurrences: [ScheduledOccurrence] {
+        FinancialEngine.scheduledOccurrences(
+            for: store.snapshot,
+            after: now,
+            through: monthEnd,
+            calendar: calendar
+        )
+    }
+    private var remainingMonthScheduledNet: Double {
+        remainingMonthScheduledOccurrences.reduce(0) { $0 + $1.signedAmount }
+    }
+    private var ledgerPatterns: [LedgerPattern] {
+        FinancialEngine.recurringLedgerPatterns(for: store.snapshot, at: now, calendar: calendar)
+    }
+    private var currentMonthLedgerCount: Int {
+        guard let month = calendar.dateInterval(of: .month, for: now) else { return 0 }
+        let recordedCount = store.snapshot.transactions.filter {
+            !$0.isScheduled && month.contains($0.date)
+        }.count
+        let scheduledCount = FinancialEngine.scheduledOccurrences(
+            for: store.snapshot,
+            after: month.start.addingTimeInterval(-0.001),
+            through: now,
+            calendar: calendar
+        ).count
+        return recordedCount + scheduledCount
     }
     private var daysUntilMonthEnd: Int {
         let today = calendar.startOfDay(for: now)
@@ -182,19 +212,19 @@ struct DashboardView: View {
                 .minimumScaleFactor(0.72)
 
             MonthRow(
-                label: "剩余计划净流入",
-                value: AppFormat.currency(remainingPlannedNet, code: currency, signed: true),
-                color: remainingPlannedNet >= 0 ? .assetGreen : .expenseCoral
+                label: "剩余预计净变化",
+                value: AppFormat.currency(remainingProjectedChange, code: currency, signed: true),
+                color: remainingProjectedChange >= 0 ? .assetGreen : .expenseCoral
             )
             MonthRow(
-                label: "本月单笔净额",
-                value: AppFormat.currency(ledgerSummary.net, code: currency, signed: true),
-                color: ledgerSummary.net >= 0 ? .signalBlue : .expenseCoral
+                label: "本月待执行预约（\(remainingMonthScheduledOccurrences.count) 笔）",
+                value: AppFormat.currency(remainingMonthScheduledNet, code: currency, signed: true),
+                color: remainingMonthScheduledNet >= 0 ? .signalBlue : .expenseCoral
             )
             MonthRow(
-                label: "本月预计净流入",
-                value: AppFormat.currency(monthlyTotalNet, code: currency, signed: true),
-                color: monthlyTotalNet >= 0 ? .accentGold : .expenseCoral
+                label: "投资年化收益",
+                value: String(format: "%.2f%%", store.snapshot.annualReturnRate * 100),
+                color: .accentGold
             )
         }
         .panelStyle()
@@ -225,7 +255,7 @@ struct DashboardView: View {
             )
             MetricCard(
                 title: "本月单笔流水",
-                value: "\(store.snapshot.transactions.filter { Calendar.autoupdatingCurrent.isDate($0.date, equalTo: now, toGranularity: .month) }.count) 笔",
+                value: "\(currentMonthLedgerCount) 笔",
                 detail: "净额 \(AppFormat.currency(ledgerSummary.net, code: currency, signed: true))",
                 icon: "list.number",
                 color: .accentGold
@@ -243,18 +273,28 @@ struct DashboardView: View {
     }
 
     private var projectionChart: some View {
-        let points = FinancialEngine.projections(
+        let visibleEnd = projectionVisibleEnd
+        let points = FinancialEngine.projectionPoints(
             for: store.snapshot,
             at: now,
-            months: Self.projectionMaximumMonths
+            range: DateInterval(start: projectionScrollDate, end: visibleEnd),
+            pointCount: projectionPointCount,
+            calendar: calendar
         )
-        let visiblePoints = visibleProjectionPoints(in: points)
+        let markerStride = max(1, Int(ceil(Double(points.count - 1) / 12)))
+        let domain = projectionDomain(points)
+        let scheduledOccurrences = chartScheduledOccurrences(from: projectionScrollDate, through: visibleEnd)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("现金流预测")
                         .font(.headline)
-                    Text("月净流入 \(AppFormat.currency(store.snapshot.monthlyIncome - store.snapshot.monthlyExpense, code: currency, signed: true))")
+                    Text(
+                        "计划 \(AppFormat.currency(store.snapshot.monthlyIncome - store.snapshot.monthlyExpense, code: currency, signed: true))"
+                            + " · 规律 \(ledgerPatterns.count) 项"
+                            + " · 预约计划 \(activeScheduledPlans.count) 项"
+                            + " · 年化 \(String(format: "%.2f%%", store.snapshot.annualReturnRate * 100))"
+                    )
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -295,26 +335,64 @@ struct DashboardView: View {
                 }
             }
 
-            Chart(points) { point in
-                AreaMark(
-                    x: .value("日期", point.date),
-                    y: .value("余额", point.balance)
-                )
-                .foregroundStyle(Color.signalBlue.opacity(0.12))
+            Chart {
+                ForEach(Array(points.enumerated()), id: \.offset) { index, point in
+                    AreaMark(
+                        x: .value("日期", point.date),
+                        yStart: .value("绘图区底部", domain.lowerBound),
+                        yEnd: .value("余额", point.balance)
+                    )
+                    .foregroundStyle(
+                        .linearGradient(
+                            colors: [Color.signalBlue.opacity(0.14), Color.signalBlue.opacity(0.01)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
 
-                LineMark(
-                    x: .value("日期", point.date),
-                    y: .value("余额", point.balance)
-                )
-                .foregroundStyle(Color.signalBlue)
-                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-
-                if projectionVisibleMonths <= 12 {
-                    PointMark(
+                    LineMark(
                         x: .value("日期", point.date),
                         y: .value("余额", point.balance)
                     )
                     .foregroundStyle(Color.signalBlue)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+
+                    if index.isMultiple(of: markerStride) || index == points.count - 1 {
+                        PointMark(
+                            x: .value("日期", point.date),
+                            y: .value("余额", point.balance)
+                        )
+                        .foregroundStyle(Color.signalBlue)
+                        .symbolSize(20)
+                    }
+                }
+
+                ForEach(scheduledOccurrences) { occurrence in
+                    if occurrence.transaction.scheduleRecurrence == .once {
+                        RuleMark(x: .value("预约日期", occurrence.date))
+                            .foregroundStyle(
+                                (occurrence.transaction.kind == .income ? Color.assetGreen : Color.expenseCoral)
+                                    .opacity(0.32)
+                            )
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    }
+
+                    PointMark(
+                        x: .value("预约日期", occurrence.date),
+                        y: .value(
+                            "预约后余额",
+                            FinancialEngine.projectedBalance(
+                                for: store.snapshot,
+                                from: now,
+                                to: occurrence.date,
+                                calendar: calendar
+                            )
+                        )
+                    )
+                    .foregroundStyle(
+                        occurrence.transaction.kind == .income ? Color.assetGreen : Color.expenseCoral
+                    )
+                    .symbolSize(45)
                 }
             }
             .chartYAxis {
@@ -329,18 +407,46 @@ struct DashboardView: View {
             }
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 6)) { value in
-                    if projectionVisibleMonths <= 12 {
+                    if projectionVisibleMonths <= 3 {
+                        AxisValueLabel(format: .dateTime.month(.twoDigits).day())
+                    } else if projectionVisibleMonths <= 12 {
                         AxisValueLabel(format: .dateTime.month(.abbreviated))
                     } else {
                         AxisValueLabel(format: .dateTime.year().month(.twoDigits))
                     }
                 }
             }
-            .chartXScale(domain: now...projectionEnd)
-            .chartYScale(domain: projectionDomain(visiblePoints))
-            .chartScrollableAxes(.horizontal)
-            .chartXVisibleDomain(length: visibleProjectionDuration)
-            .chartScrollPosition(x: $projectionScrollDate)
+            .chartXScale(domain: projectionScrollDate...visibleEnd)
+            .chartYScale(domain: domain)
+            .chartOverlay { _ in
+                GeometryReader { geometry in
+                    Rectangle()
+                        .fill(.clear)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 4)
+                                .onChanged { value in
+                                    let anchor = projectionDragAnchor ?? projectionScrollDate
+                                    if projectionDragAnchor == nil {
+                                        projectionDragAnchor = anchor
+                                    }
+                                    let anchorEnd = calendar.date(
+                                        byAdding: .month,
+                                        value: projectionVisibleMonths,
+                                        to: anchor
+                                    ) ?? anchor.addingTimeInterval(Double(projectionVisibleMonths) * 2_629_746)
+                                    let duration = anchorEnd.timeIntervalSince(anchor)
+                                    let width = max(geometry.size.width, 1)
+                                    let shift = -Double(value.translation.width / width) * duration
+                                    projectionScrollDate = clampedProjectionStart(
+                                        anchor.addingTimeInterval(shift),
+                                        visibleMonths: projectionVisibleMonths
+                                    )
+                                }
+                                .onEnded { _ in projectionDragAnchor = nil }
+                        )
+                }
+            }
             .frame(height: 230)
         }
         .panelStyle()
@@ -350,15 +456,15 @@ struct DashboardView: View {
         let rows: [(String, Double, Color)] = [
             ("计划收入", store.snapshot.monthlyIncome, .assetGreen),
             ("计划支出", store.snapshot.monthlyExpense, .expenseCoral),
-            ("单笔收入", ledgerSummary.income, .signalBlue),
-            ("单笔支出", ledgerSummary.expense, .accentGold)
+            ("本月单笔收入合计", ledgerSummary.income, .signalBlue),
+            ("本月单笔支出合计", ledgerSummary.expense, .accentGold)
         ]
 
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("本月收支结构")
                     .font(.headline)
-                Text("月度计划与单笔流水")
+                Text("月度计划与本月单笔流水合计")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -429,10 +535,19 @@ struct DashboardView: View {
         calendar.date(byAdding: .month, value: Self.projectionMaximumMonths, to: now) ?? now
     }
 
-    private var visibleProjectionDuration: TimeInterval {
-        let end = calendar.date(byAdding: .month, value: projectionVisibleMonths, to: projectionScrollDate)
+    private var projectionVisibleEnd: Date {
+        calendar.date(byAdding: .month, value: projectionVisibleMonths, to: projectionScrollDate)
             ?? projectionScrollDate.addingTimeInterval(Double(projectionVisibleMonths) * 2_629_746)
-        return max(end.timeIntervalSince(projectionScrollDate), 1)
+    }
+
+    private var projectionPointCount: Int {
+        switch projectionVisibleMonths {
+        case ...6: 32
+        case ...12: 36
+        case ...36: 40
+        case ...120: 48
+        default: 61
+        }
     }
 
     private var projectionRangeTitle: String {
@@ -442,16 +557,6 @@ struct DashboardView: View {
         case let months where months.isMultiple(of: 12): "\(months / 12) 年"
         default: "\(projectionVisibleMonths) 个月"
         }
-    }
-
-    private func visibleProjectionPoints(in points: [ProjectionPoint]) -> [ProjectionPoint] {
-        let visibleEnd = calendar.date(
-            byAdding: .month,
-            value: projectionVisibleMonths,
-            to: projectionScrollDate
-        ) ?? projectionEnd
-        let visible = points.filter { $0.date >= projectionScrollDate && $0.date <= visibleEnd }
-        return visible.count >= 2 ? visible : Array(points.prefix(2))
     }
 
     private func zoomProjection(inward: Bool) {
@@ -484,8 +589,28 @@ struct DashboardView: View {
         let values = points.map(\.balance)
         let lower = values.min() ?? 0
         let upper = values.max() ?? 1
-        let span = max(upper - lower, max(abs(upper), 1) * 0.15)
-        return (lower - span * 0.12)...(upper + span * 0.12)
+        let reference = max(abs(lower), abs(upper), 1)
+        let span = max(upper - lower, reference * 0.10)
+        let lowerPadding = max(span * 0.16, reference * 0.025)
+        let upperPadding = max(span * 0.30, reference * 0.04)
+        return (lower - lowerPadding)...(upper + upperPadding)
+    }
+
+    private func chartScheduledOccurrences(from startDate: Date, through endDate: Date) -> [ScheduledOccurrence] {
+        let occurrences = FinancialEngine.scheduledOccurrences(
+            for: store.snapshot,
+            after: startDate.addingTimeInterval(-0.001),
+            through: endDate,
+            calendar: calendar
+        )
+        return Dictionary(grouping: occurrences, by: { $0.transaction.id }).values.flatMap { group in
+            let sorted = group.sorted { $0.date < $1.date }
+            let stride = max(1, Int(ceil(Double(sorted.count) / 12)))
+            return sorted.enumerated().compactMap { index, occurrence in
+                index.isMultiple(of: stride) || index == sorted.count - 1 ? occurrence : nil
+            }
+        }
+        .sorted { $0.date < $1.date }
     }
 }
 
@@ -569,9 +694,20 @@ struct TransactionRow: View {
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(transaction.category)
-                    .font(.subheadline.weight(.medium))
-                Text(transaction.note.isEmpty ? AppFormat.shortDate.string(from: transaction.date) : transaction.note)
+                HStack(spacing: 6) {
+                    Text(transaction.category)
+                        .font(.subheadline.weight(.medium))
+                    if transaction.isScheduled {
+                        Text(
+                            transaction.scheduleRecurrence == .once
+                                ? (transaction.date > Date() ? "待发生" : "已执行")
+                                : "周期预约"
+                        )
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.signalBlue)
+                    }
+                }
+                Text(transactionDetail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -582,5 +718,16 @@ struct TransactionRow: View {
                 .foregroundStyle(transaction.kind == .income ? Color.assetGreen : Color.expenseCoral)
         }
         .padding(.vertical, 8)
+    }
+
+    private var transactionDetail: String {
+        if transaction.isScheduled {
+            let nextDate = FinancialEngine.nextScheduledOccurrence(for: transaction, after: Date())?.date
+                ?? transaction.date
+            let schedule = FinancialEngine.scheduleTitle(for: transaction)
+            let detail = "\(schedule) · 下次 \(AppFormat.shortDate.string(from: nextDate))"
+            return transaction.note.isEmpty ? detail : "\(detail) · \(transaction.note)"
+        }
+        return transaction.note.isEmpty ? AppFormat.shortDate.string(from: transaction.date) : transaction.note
     }
 }

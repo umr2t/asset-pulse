@@ -8,12 +8,17 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "AssetPulse", targets: ["AssetPulse"])
+        .executable(name: "AssetPulse", targets: ["AssetPulse"]),
+        .executable(name: "AssetPulseWidget", targets: ["AssetPulseWidget"])
     ],
     targets: [
         .executableTarget(
             name: "AssetPulse",
             path: "Sources/AssetPulse"
+        ),
+        .executableTarget(
+            name: "AssetPulseWidget",
+            path: "Sources/AssetPulseWidget"
         )
     ]
 )
