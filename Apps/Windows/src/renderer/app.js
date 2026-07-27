@@ -21,7 +21,8 @@ import {
   scheduledOccurrencesForTransaction,
   secondsInMonth,
   tutorialSnapshot,
-  updateConfiguration
+  updateConfiguration,
+  updateTransaction
 } from '../finance.mjs';
 
 Chart.register(zoomPlugin);
@@ -39,6 +40,7 @@ let transactionKind = 'expense';
 let scheduleKind = 'expense';
 let scheduleWeekdays = new Set();
 let selectedTransactions = new Set();
+let editingTransactionId = null;
 let projectionChart;
 let compositionChart;
 let toastTimer;
@@ -76,7 +78,7 @@ const tutorialSteps = [
   },
   {
     target: '#ledger-view .table-panel', view: 'ledger', title: '每一笔都有清楚去向',
-    detail: '台账区分已入账与待发生，支持搜索、筛选和删除；重复的咖啡等流水还会被识别为后续预测规律。'
+    detail: '台账区分已入账与待发生，支持搜索、筛选、编辑和删除；重复的咖啡等流水还会被识别为后续预测规律。'
   },
   {
     target: '.top-actions [data-action="tutorial"]', view: 'dashboard', title: '示例与你的数据完全独立',
@@ -459,7 +461,7 @@ function renderLedger() {
         ? scheduleTitle(item)
         : pending ? '待发生' : '已执行';
     const displayDate = new Date(nextOccurrence?.date || item.date);
-    return `<tr>
+    return `<tr data-ledger-row-id="${escapeHtml(item.id)}" class="${selectedTransactions.has(item.id) ? 'selected' : ''}">
       <td class="check-cell"><input type="checkbox" data-transaction-id="${escapeHtml(item.id)}" ${selectedTransactions.has(item.id) ? 'checked' : ''} aria-label="选择流水"></td>
       <td>${displayDate.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
       <td class="${pending ? 'signal' : ''}">${escapeHtml(status)}</td>
@@ -469,6 +471,7 @@ function renderLedger() {
       <td class="amount-cell ${income ? 'positive' : 'negative'}"><strong>${money(income ? item.amount : -item.amount, 2, true)}</strong></td>
     </tr>`;
   }).join('');
+  byId('edit-selected').disabled = selectedTransactions.size !== 1;
   byId('delete-selected').disabled = selectedTransactions.size === 0;
   byId('select-all').checked = entries.length > 0 && entries.every((item) => selectedTransactions.has(item.id));
   refreshIcons();
@@ -622,21 +625,31 @@ function localDateTimeValue(date = new Date()) {
   return new Date(date - offset).toISOString().slice(0, 16);
 }
 
-function updateTransactionCategories() {
-  const categories = transactionKind === 'income' ? incomeCategories : expenseCategories;
-  byId('transaction-category').innerHTML = categories.map((item) => `<option>${item}</option>`).join('');
+function updateTransactionCategories(selectedCategory = null) {
+  const categories = [...(transactionKind === 'income' ? incomeCategories : expenseCategories)];
+  if (selectedCategory && !categories.includes(selectedCategory)) categories.push(selectedCategory);
+  byId('transaction-category').innerHTML = categories.map((item) => `<option>${escapeHtml(item)}</option>`).join('');
+  if (selectedCategory) byId('transaction-category').value = selectedCategory;
 }
 
-function updateScheduleCategories() {
-  const categories = scheduleKind === 'income' ? incomeCategories : expenseCategories;
-  byId('schedule-category').innerHTML = categories.map((item) => `<option>${item}</option>`).join('');
+function updateScheduleCategories(selectedCategory = null) {
+  const categories = [...(scheduleKind === 'income' ? incomeCategories : expenseCategories)];
+  if (selectedCategory && !categories.includes(selectedCategory)) categories.push(selectedCategory);
+  byId('schedule-category').innerHTML = categories.map((item) => `<option>${escapeHtml(item)}</option>`).join('');
+  if (selectedCategory) byId('schedule-category').value = selectedCategory;
 }
 
-function openTransaction() {
-  transactionKind = 'expense';
-  document.querySelectorAll('[data-transaction-kind]').forEach((button) => button.classList.toggle('active', button.dataset.transactionKind === transactionKind));
+function openTransaction(transaction = null) {
+  editingTransactionId = transaction?.id || null;
+  transactionKind = transaction?.kind || 'expense';
   byId('transaction-form').reset();
-  updateTransactionCategories();
+  document.querySelectorAll('[data-transaction-kind]').forEach((button) => button.classList.toggle('active', button.dataset.transactionKind === transactionKind));
+  updateTransactionCategories(transaction?.category);
+  byId('transaction-amount').value = transaction?.amount || '';
+  byId('transaction-note').value = transaction?.note || '';
+  byId('transaction-dialog-title').textContent = transaction ? '编辑流水' : '追加一笔收支';
+  byId('transaction-dialog-detail').textContent = transaction ? '保留原发生时间并同步修正余额' : '按当前时间立即入账';
+  byId('transaction-submit-label').textContent = transaction ? '保存修改' : '立即入账';
   byId('transaction-dialog').showModal();
   setTimeout(() => byId('transaction-amount').focus(), 50);
 }
@@ -645,7 +658,9 @@ function updateScheduleRecurrenceUI() {
   const recurring = byId('schedule-recurring').checked;
   byId('schedule-recurring-fields').classList.toggle('hidden', !recurring);
   byId('schedule-weekdays').classList.toggle('hidden', !recurring || byId('schedule-recurrence').value !== 'weekly');
-  byId('schedule-date-label').textContent = recurring ? '首次发生时间' : '发生时间';
+  byId('schedule-date-label').textContent = recurring
+    ? (editingTransactionId ? '下次发生时间' : '首次发生时间')
+    : '发生时间';
 }
 
 function renderScheduleWeekdays() {
@@ -654,20 +669,45 @@ function renderScheduleWeekdays() {
   });
 }
 
-function openSchedule() {
-  scheduleKind = 'expense';
+function openSchedule(transaction = null) {
+  editingTransactionId = transaction?.id || null;
+  scheduleKind = transaction?.kind || 'expense';
   byId('schedule-form').reset();
-  const start = new Date(Date.now() + 3_600_000);
+  const referenceDate = new Date();
+  const nextDate = transaction ? nextScheduledOccurrence(transaction, referenceDate)?.date : null;
+  const preferredStart = new Date(nextDate || transaction?.date || referenceDate.getTime() + 3_600_000);
+  const start = new Date(Math.max(preferredStart.getTime(), referenceDate.getTime() + 60_000));
   byId('schedule-date').value = localDateTimeValue(start);
-  byId('schedule-date').min = localDateTimeValue(new Date(Date.now() + 60_000));
-  byId('schedule-recurrence').value = 'weekly';
-  scheduleWeekdays = new Set([start.getDay() + 1]);
+  byId('schedule-date').min = localDateTimeValue(new Date(referenceDate.getTime() + 60_000));
+  const existingRecurrence = transaction?.scheduleRecurrence || 'once';
+  const recurring = Boolean(transaction && existingRecurrence !== 'once');
+  byId('schedule-recurring').checked = recurring;
+  byId('schedule-recurrence').value = recurring ? existingRecurrence : 'weekly';
+  const existingWeekdays = transaction?.scheduleWeekdays?.length
+    ? transaction.scheduleWeekdays
+    : [start.getDay() + 1];
+  scheduleWeekdays = new Set(existingWeekdays);
   document.querySelectorAll('[data-schedule-kind]').forEach((button) => button.classList.toggle('active', button.dataset.scheduleKind === scheduleKind));
-  updateScheduleCategories();
+  updateScheduleCategories(transaction?.category);
+  byId('schedule-amount').value = transaction?.amount || '';
+  byId('schedule-note').value = transaction?.note || '';
+  byId('schedule-dialog-title').textContent = transaction ? '编辑预约计划' : '预约入账';
+  byId('schedule-dialog-detail').textContent = transaction ? '从下一次发生起更新' : '未来发生时自动计入资产';
+  byId('schedule-submit-label').textContent = transaction ? '保存修改' : '创建预约';
   updateScheduleRecurrenceUI();
   renderScheduleWeekdays();
   byId('schedule-dialog').showModal();
   setTimeout(() => byId('schedule-amount').focus(), 50);
+}
+
+function openSelectedTransaction() {
+  if (selectedTransactions.size !== 1) return;
+  const id = [...selectedTransactions][0];
+  const transaction = snapshot.transactions.find((item) => item.id === id);
+  if (!transaction) return;
+  const activeSchedule = transaction.isScheduled
+    && ((transaction.scheduleRecurrence || 'once') !== 'once' || new Date(transaction.date) > new Date());
+  activeSchedule ? openSchedule(transaction) : openTransaction(transaction);
 }
 
 function updateRatePreview() {
@@ -721,8 +761,8 @@ async function restoreBackup() {
 function bindEvents() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.view)));
   document.querySelectorAll('[data-action="settings"]').forEach((button) => button.addEventListener('click', openSettings));
-  document.querySelectorAll('[data-action="add"]').forEach((button) => button.addEventListener('click', openTransaction));
-  document.querySelectorAll('[data-action="schedule"]').forEach((button) => button.addEventListener('click', openSchedule));
+  document.querySelectorAll('[data-action="add"]').forEach((button) => button.addEventListener('click', () => openTransaction()));
+  document.querySelectorAll('[data-action="schedule"]').forEach((button) => button.addEventListener('click', () => openSchedule()));
   document.querySelectorAll('[data-action="tutorial"]').forEach((button) => button.addEventListener('click', startTutorial));
   byId('tutorial-exit').addEventListener('click', finishTutorial);
   byId('tutorial-previous').addEventListener('click', () => moveTutorial(-1));
@@ -785,15 +825,25 @@ function bindEvents() {
   }));
   byId('transaction-form').addEventListener('submit', async (event) => {
     event.preventDefault();
-    snapshot = addTransaction(snapshot, {
+    const editing = editingTransactionId;
+    const values = {
       kind: transactionKind,
       amount: byId('transaction-amount').value,
       category: byId('transaction-category').value,
       note: byId('transaction-note').value
-    }, new Date());
+    };
+    const updated = editing
+      ? updateTransaction(snapshot, editing, values, new Date())
+      : addTransaction(snapshot, values, new Date());
+    if (updated === snapshot) {
+      showToast('无法保存这笔流水');
+      return;
+    }
+    snapshot = updated;
+    editingTransactionId = null;
     byId('transaction-dialog').close();
     renderAll();
-    await persist('流水已记入台账');
+    await persist(editing ? '流水已更新' : '流水已记入台账');
   });
 
   document.querySelectorAll('[data-schedule-kind]').forEach((button) => button.addEventListener('click', () => {
@@ -816,8 +866,8 @@ function bindEvents() {
       showToast('请至少选择一个重复星期');
       return;
     }
-    const beforeCount = snapshot.transactions.length;
-    snapshot = addScheduledTransaction(snapshot, {
+    const editing = editingTransactionId;
+    const values = {
       kind: scheduleKind,
       amount: byId('schedule-amount').value,
       category: byId('schedule-category').value,
@@ -825,14 +875,19 @@ function bindEvents() {
       date: byId('schedule-date').value,
       scheduleRecurrence: recurrence,
       scheduleWeekdays: [...scheduleWeekdays]
-    }, new Date());
-    if (snapshot.transactions.length === beforeCount) {
+    };
+    const updated = editing
+      ? updateTransaction(snapshot, editing, values, new Date())
+      : addScheduledTransaction(snapshot, values, new Date());
+    if (updated === snapshot) {
       showToast('预约时间需晚于当前时间');
       return;
     }
+    snapshot = updated;
+    editingTransactionId = null;
     byId('schedule-dialog').close();
     renderAll();
-    await persist(recurring ? '周期预约已创建' : '预约已创建');
+    await persist(editing ? '预约计划已更新' : (recurring ? '周期预约已创建' : '预约已创建'));
   });
 
   byId('ledger-search').addEventListener('input', renderLedger);
@@ -848,10 +903,19 @@ function bindEvents() {
     event.target.checked ? selectedTransactions.add(id) : selectedTransactions.delete(id);
     renderLedger();
   });
+  byId('ledger-body').addEventListener('dblclick', (event) => {
+    if (event.target.closest('input')) return;
+    const id = event.target.closest('[data-ledger-row-id]')?.dataset.ledgerRowId;
+    if (!id) return;
+    selectedTransactions = new Set([id]);
+    renderLedger();
+    openSelectedTransaction();
+  });
   byId('select-all').addEventListener('change', (event) => {
     filteredTransactions().forEach((item) => event.target.checked ? selectedTransactions.add(item.id) : selectedTransactions.delete(item.id));
     renderLedger();
   });
+  byId('edit-selected').addEventListener('click', openSelectedTransaction);
   byId('delete-selected').addEventListener('click', async () => {
     if (!selectedTransactions.size || !window.confirm(`确定删除选中的 ${selectedTransactions.size} 笔流水吗？余额会同步调整。`)) return;
     snapshot = deleteTransactions(snapshot, selectedTransactions, new Date());

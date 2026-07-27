@@ -139,12 +139,96 @@ final class FinanceStore: ObservableObject {
         persist()
     }
 
+    @discardableResult
+    func updateRecordedTransaction(
+        id: UUID,
+        kind: TransactionKind,
+        amount: Double,
+        category: String,
+        note: String,
+        at date: Date = Date()
+    ) -> Bool {
+        guard !isTutorialActive,
+              amount.isFinite,
+              amount > 0,
+              let index = snapshot.transactions.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        let original = snapshot.transactions[index]
+        let isRecorded = !original.isScheduled
+            || (original.scheduleRecurrence == .once && original.date <= date)
+        guard isRecorded else { return false }
+
+        settle(at: date)
+        let replacement = LedgerTransaction(
+            id: original.id,
+            kind: kind,
+            amount: amount,
+            category: category,
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+            date: original.date,
+            isScheduled: original.isScheduled,
+            scheduleRecurrence: original.scheduleRecurrence,
+            scheduleWeekdays: original.scheduleWeekdays
+        )
+        snapshot.savingsBase += replacement.signedAmount - original.signedAmount
+        snapshot.transactions[index] = replacement
+        snapshot.transactions.sort { $0.date > $1.date }
+        persist()
+        return true
+    }
+
+    @discardableResult
+    func updateScheduledTransaction(
+        id: UUID,
+        kind: TransactionKind,
+        amount: Double,
+        category: String,
+        note: String,
+        startDate: Date,
+        recurrence: ScheduleRecurrence,
+        weekdays: [Int],
+        at date: Date = Date()
+    ) -> Bool {
+        guard !isTutorialActive,
+              amount.isFinite,
+              amount > 0,
+              startDate > date,
+              recurrence != .weekly || weekdays.contains(where: { (1...7).contains($0) }),
+              let index = snapshot.transactions.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        let original = snapshot.transactions[index]
+        let isActiveSchedule = original.isScheduled
+            && (original.scheduleRecurrence != .once || original.date > date)
+        guard isActiveSchedule else { return false }
+
+        settle(at: date)
+        snapshot.transactions[index] = LedgerTransaction(
+            id: original.id,
+            kind: kind,
+            amount: amount,
+            category: category,
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+            date: startDate,
+            isScheduled: true,
+            scheduleRecurrence: recurrence,
+            scheduleWeekdays: recurrence == .weekly ? weekdays : []
+        )
+        snapshot.transactions.sort { $0.date > $1.date }
+        persist()
+        return true
+    }
+
     func deleteTransactions(ids: Set<UUID>, at date: Date = Date()) {
         guard !isTutorialActive, !ids.isEmpty else { return }
         let removedEffect = snapshot.transactions
             .filter { ids.contains($0.id) }
             .reduce(0) { total, transaction in
                 if transaction.isScheduled {
+                    if transaction.scheduleRecurrence == .once {
+                        return total + (transaction.date <= date ? transaction.signedAmount : 0)
+                    }
                     return total + FinancialEngine.scheduledOccurrences(
                         for: transaction,
                         after: snapshot.balanceAnchor,

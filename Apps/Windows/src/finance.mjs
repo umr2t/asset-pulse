@@ -553,6 +553,72 @@ export function addScheduledTransaction(snapshot, transaction, now = new Date())
   }, now);
 }
 
+export function updateTransaction(snapshot, id, values, now = new Date()) {
+  const index = snapshot.transactions.findIndex((item) => item.id === id);
+  const amount = Math.abs(Number(values.amount));
+  if (index < 0 || !Number.isFinite(amount) || amount <= 0) return snapshot;
+
+  const original = snapshot.transactions[index];
+  const kind = values.kind === 'income' ? 'income' : 'expense';
+  const originalDate = new Date(original.date);
+  const originalRecurrence = original.scheduleRecurrence || 'once';
+  const editsActiveSchedule = original.isScheduled
+    && (originalRecurrence !== 'once' || originalDate > now);
+  if (Object.hasOwn(values, 'date') && !editsActiveSchedule) return snapshot;
+  const settledPosition = financialPositionAt(snapshot, now);
+  const settledSavingsBase = settledPosition.netWorth + snapshot.debtBase;
+  let replacement;
+  let savingsBase = settledSavingsBase;
+
+  if (editsActiveSchedule) {
+    const startDate = new Date(values.date);
+    if (Number.isNaN(startDate.getTime()) || startDate <= now) return snapshot;
+    const recurrence = ['daily', 'weekly', 'monthly', 'yearly'].includes(values.scheduleRecurrence)
+      ? values.scheduleRecurrence
+      : 'once';
+    const weekdays = recurrence === 'weekly'
+      ? [...new Set((values.scheduleWeekdays || [])
+          .map(Number)
+          .filter((weekday) => Number.isInteger(weekday) && weekday >= 1 && weekday <= 7))]
+          .sort((a, b) => a - b)
+      : [];
+    if (recurrence === 'weekly' && weekdays.length === 0) return snapshot;
+
+    replacement = {
+      ...original,
+      kind,
+      amount,
+      category: String(values.category || '其他'),
+      note: String(values.note || '').trim(),
+      date: startDate.toISOString(),
+      isScheduled: true,
+      scheduleRecurrence: recurrence,
+      scheduleWeekdays: weekdays
+    };
+  } else {
+    const replacementSignedAmount = kind === 'income' ? amount : -amount;
+    const originalSignedAmount = original.kind === 'income' ? original.amount : -original.amount;
+    savingsBase += replacementSignedAmount - originalSignedAmount;
+    replacement = {
+      ...original,
+      kind,
+      amount,
+      category: String(values.category || '其他'),
+      note: String(values.note || '').trim()
+    };
+  }
+
+  const transactions = [...snapshot.transactions];
+  transactions[index] = replacement;
+  return normalizeSnapshot({
+    ...snapshot,
+    savingsBase,
+    debtBase: snapshot.debtBase,
+    balanceAnchor: now.toISOString(),
+    transactions
+  }, now);
+}
+
 export function deleteTransactions(snapshot, ids, now = new Date()) {
   const selected = new Set(ids);
   const settledPosition = financialPositionAt(snapshot, now);
@@ -561,6 +627,11 @@ export function deleteTransactions(snapshot, ids, now = new Date()) {
     .filter((item) => selected.has(item.id))
     .reduce((total, item) => {
       if (item.isScheduled) {
+        if ((item.scheduleRecurrence || 'once') === 'once') {
+          return total + (new Date(item.date) <= now
+            ? (item.kind === 'income' ? item.amount : -item.amount)
+            : 0);
+        }
         return total + scheduledOccurrencesForTransaction(item, new Date(snapshot.balanceAnchor), now)
           .reduce((sum, occurrence) => (
             sum + (occurrence.transaction.kind === 'income'

@@ -44,9 +44,9 @@
 
 | 平台 | 推荐文件 | 支持范围 |
 | --- | --- | --- |
-| macOS | `AssetPulse-macOS-1.5.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
-| Windows | `AssetPulse-Setup-1.5.0-x64.exe` | Windows 10/11 64 位安装版 |
-| Windows 免安装 | `AssetPulse-Portable-1.5.0-x64.exe` | 下载后直接运行 |
+| macOS | `AssetPulse-macOS-1.6.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
+| Windows | `AssetPulse-Setup-1.6.0-x64.exe` | Windows 10/11 64 位安装版 |
+| Windows 免安装 | `AssetPulse-Portable-1.6.0-x64.exe` | 下载后直接运行 |
 
 > 安装包目前没有商业代码签名证书，Windows SmartScreen 或 macOS Gatekeeper 可能在首次打开时提示风险。请只从本仓库 Releases 下载，并使用发布页中的 `SHA256.txt` 核对文件完整性。
 
@@ -72,11 +72,19 @@
 
 ![预约的大额支出在未来现金流中形成清晰跳变](docs/images/windows-scheduled-forecast.png)
 
-### 4. 一张图看近一个月，也看未来 30 年
+### 4. 填错了，直接改
+
+金额、类型、分类或备注记错时，不必删除后重新录入。在台账中选中一笔流水，点击铅笔按钮即可修改；macOS 与 Windows 也都支持双击。即时流水会保留原发生时间，并立即修正净资产和预测起点。
+
+仍在执行的预约计划可以连同金额、周期、星期和下次时间一起调整。修改只从下一次发生开始，已经发生的房租、咖啡或工资不会被新规则追溯重算；已执行的单次预约也可以修正或删除，余额会同步回滚。
+
+![选中流水后直接编辑，预约计划从下一次发生起更新](docs/images/windows-ledger-edit.png)
+
+### 5. 一张图看近一个月，也看未来 30 年
 
 现金流图支持拖动、滚轮、触控板与按钮缩放。工具栏缩放会固定左侧日期，放大后再缩回仍回到同一段时间；采样点密度随可见范围自动调整，短期保留细节，长期减少噪声。纵轴只根据当前可见波动重新留白，即使资产金额很大，也不会把局部曲线压成一条平线或让末端贴住边界。
 
-### 5. 第一次打开，也不需要猜下一步
+### 6. 第一次打开，也不需要猜下一步
 
 首次启动会进入一套 8 步交互教程，用动态示例数据逐项高亮实时净资产、30 天展望、财务设置、即时记账、周期预约、预测图和台账。完成教程后，首次用户会回到干净账本；已有用户重看后会原样回到自己的数据。
 
@@ -84,7 +92,7 @@
 
 ![首次启动教程会用独立示例数据逐步高亮核心功能](docs/images/windows-tutorial.png)
 
-### 6. 本地优先，也要留得住
+### 7. 本地优先，也要留得住
 
 在“财务设置”的数据安全区，可以随时导出一份完整 JSON 账本，并在 macOS 或 Windows 上恢复。备份恢复前会先校验结构、金额、时间和流水字段，不完整或损坏的文件不会部分写入。
 
@@ -100,7 +108,7 @@
 | 实时资产负债表 | 总存款与总负债分开维护，净资产按两者之差实时结算，关闭应用后仍连续计算 |
 | 财务设置 | 管理月度收入、月度支出、总存款、总负债、投资年化收益与六种常用货币 |
 | 实时与预约流水 | 普通记账自动记录当前时间；预约支持单次、每天、每周多选星期、每月和每年，到期自动入账 |
-| 清晰台账 | 搜索、收入/支出筛选、待发生状态、批量选择与删除 |
+| 清晰台账 | 搜索、收入/支出筛选、待发生状态、双击编辑、批量选择与删除；预约修改只影响未来期次 |
 | 月底资产预估 | 查看月底预计余额、未来 30 天预计净变化、本月待执行预约净额与收益参数 |
 | 交互现金流预测 | 任意拖动和缩放，预约事件以独立标记显示，最长覆盖 30 年 |
 | macOS 桌面小组件 | 小号/中号组件显示净资产、现金流速度和下一笔预约账 |
@@ -196,6 +204,8 @@ The first launch opens an eight-step highlighted walkthrough backed by a realist
 The forecast can be dragged and zoomed from one month to 30 years. Toolbar zoom keeps the left date anchored, while sampling density and vertical padding adapt to the visible range so a zoom round trip stays readable instead of flattening local movement. The macOS build also includes small and medium WidgetKit desktop widgets for glanceable net worth, cash-flow speed, and the next scheduled entry.
 
 Complete JSON backups can be exported and restored across macOS and Windows. Before every save, Asset Pulse keeps the previous ledger in a rolling set of ten automatic backups; if the primary file becomes unreadable, startup recovery selects the newest valid version instead of silently opening an empty ledger.
+
+Recorded entries can be edited without losing their original timestamps, while active schedules can be revised from their next occurrence onward without rewriting settled history. Balance and forecast corrections are applied immediately on both platforms.
 
 **No account. No cloud. No tracking.** Financial data stays in a local JSON file on your computer. Download the latest macOS or Windows build from [Releases](https://github.com/umr2t/asset-pulse/releases/latest).
 

@@ -227,6 +227,220 @@ struct ScheduledTransactionView: View {
     }
 }
 
+struct EditTransactionView: View {
+    @EnvironmentObject private var store: FinanceStore
+    @Environment(\.dismiss) private var dismiss
+
+    let transaction: LedgerTransaction
+
+    @State private var kind: TransactionKind
+    @State private var amount: Double
+    @State private var category: String
+    @State private var note: String
+    @State private var startDate: Date
+    @State private var isRecurring: Bool
+    @State private var recurrence: ScheduleRecurrence
+    @State private var weekdays: Set<Int>
+    @State private var validationMessage: String?
+    @FocusState private var amountFocused: Bool
+
+    private let editsActiveSchedule: Bool
+    private let earliestStartDate: Date
+    private let recurrenceOptions: [ScheduleRecurrence] = [.daily, .weekly, .monthly, .yearly]
+    private let weekdayOptions = [(2, "一"), (3, "二"), (4, "三"), (5, "四"), (6, "五"), (7, "六"), (1, "日")]
+
+    init(transaction: LedgerTransaction, referenceDate: Date = Date()) {
+        self.transaction = transaction
+        let isActiveSchedule = transaction.isScheduled
+            && (transaction.scheduleRecurrence != .once || transaction.date > referenceDate)
+        editsActiveSchedule = isActiveSchedule
+        earliestStartDate = referenceDate.addingTimeInterval(60)
+
+        let nextDate = FinancialEngine.nextScheduledOccurrence(
+            for: transaction,
+            after: referenceDate
+        )?.date
+        let proposedStart = max(
+            nextDate ?? referenceDate.addingTimeInterval(3_600),
+            referenceDate.addingTimeInterval(60)
+        )
+        var initialWeekdays = Set(transaction.scheduleWeekdays)
+        if transaction.scheduleRecurrence == .weekly && initialWeekdays.isEmpty {
+            initialWeekdays.insert(Calendar.autoupdatingCurrent.component(.weekday, from: proposedStart))
+        }
+
+        _kind = State(initialValue: transaction.kind)
+        _amount = State(initialValue: transaction.amount)
+        _category = State(initialValue: transaction.category)
+        _note = State(initialValue: transaction.note)
+        _startDate = State(initialValue: proposedStart)
+        _isRecurring = State(initialValue: isActiveSchedule && transaction.scheduleRecurrence != .once)
+        _recurrence = State(initialValue: transaction.scheduleRecurrence == .once ? .weekly : transaction.scheduleRecurrence)
+        _weekdays = State(initialValue: initialWeekdays)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(editsActiveSchedule ? "编辑预约计划" : "编辑流水")
+                        .font(.title2.weight(.semibold))
+                    if editsActiveSchedule {
+                        Text("从下一次发生起更新")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(transaction.date, format: .dateTime.year().month().day().hour().minute())
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .help("关闭")
+            }
+            .padding(20)
+
+            Divider()
+
+            Form {
+                Picker("类型", selection: $kind) {
+                    ForEach(TransactionKind.allCases) { item in
+                        Label(item.title, systemImage: item.icon).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                TextField("金额", value: $amount, format: .number.precision(.fractionLength(0...2)))
+                    .focused($amountFocused)
+
+                Picker("分类", selection: $category) {
+                    ForEach(categoryOptions, id: \.self) { item in
+                        Text(item).tag(item)
+                    }
+                }
+
+                if editsActiveSchedule {
+                    DatePicker(
+                        isRecurring ? "下次发生时间" : "发生时间",
+                        selection: $startDate,
+                        in: earliestStartDate...,
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+
+                    Toggle("周期预约", isOn: $isRecurring)
+
+                    if isRecurring {
+                        Picker("周期", selection: $recurrence) {
+                            ForEach(recurrenceOptions) { item in
+                                Text(item.title).tag(item)
+                            }
+                        }
+
+                        if recurrence == .weekly {
+                            LabeledContent("重复星期") {
+                                HStack(spacing: 5) {
+                                    ForEach(weekdayOptions, id: \.0) { value, title in
+                                        Button(title) {
+                                            if weekdays.contains(value) {
+                                                weekdays.remove(value)
+                                            } else {
+                                                weekdays.insert(value)
+                                            }
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                        .tint(weekdays.contains(value) ? Color.signalBlue : Color.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TextField("备注", text: $note, prompt: Text("可选"))
+
+                if let validationMessage {
+                    Label(validationMessage, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Color.expenseCoral)
+                }
+            }
+            .formStyle(.grouped)
+            .padding(.horizontal, 4)
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button("取消") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(action: save) {
+                    Label("保存修改", systemImage: "checkmark")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!isValid)
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(20)
+        }
+        .frame(width: 520, height: editsActiveSchedule ? (isRecurring && recurrence == .weekly ? 590 : 540) : 390)
+        .onAppear { amountFocused = true }
+        .onChange(of: kind) { _, newKind in
+            category = newKind.categories[0]
+        }
+        .onChange(of: startDate) { _, _ in validationMessage = nil }
+    }
+
+    private var categoryOptions: [String] {
+        var options = kind.categories
+        if !category.isEmpty && !options.contains(category) {
+            options.append(category)
+        }
+        return options
+    }
+
+    private var isValid: Bool {
+        amount.isFinite && amount > 0
+            && (!editsActiveSchedule || startDate > Date())
+            && (!editsActiveSchedule || !isRecurring || recurrence != .weekly || !weekdays.isEmpty)
+    }
+
+    private func save() {
+        let saved: Bool
+        if editsActiveSchedule {
+            saved = store.updateScheduledTransaction(
+                id: transaction.id,
+                kind: kind,
+                amount: amount,
+                category: category,
+                note: note,
+                startDate: startDate,
+                recurrence: isRecurring ? recurrence : .once,
+                weekdays: Array(weekdays)
+            )
+        } else {
+            saved = store.updateRecordedTransaction(
+                id: transaction.id,
+                kind: kind,
+                amount: amount,
+                category: category,
+                note: note
+            )
+        }
+
+        if saved {
+            dismiss()
+        } else {
+            validationMessage = editsActiveSchedule ? "预约时间需晚于当前时间" : "当前无法保存修改"
+        }
+    }
+}
+
 struct FinanceSettingsView: View {
     @EnvironmentObject private var store: FinanceStore
     @Environment(\.dismiss) private var dismiss

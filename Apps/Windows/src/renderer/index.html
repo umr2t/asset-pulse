@@ -138,6 +138,7 @@
               <button type="button" data-filter="income">收入</button>
               <button type="button" data-filter="expense">支出</button>
             </div>
+            <button id="edit-selected" class="icon-button" type="button" disabled title="编辑选中流水"><i data-lucide="pencil"></i></button>
             <button id="delete-selected" class="icon-button danger" type="button" disabled title="删除选中流水"><i data-lucide="trash-2"></i></button>
           </div>
 
@@ -179,20 +180,20 @@
 
     <dialog id="transaction-dialog">
       <form id="transaction-form" method="dialog">
-        <header><div><h2>追加一笔收支</h2><p>按当前时间立即入账</p></div><button class="icon-button" type="button" data-close title="关闭"><i data-lucide="x"></i></button></header>
+        <header><div><h2 id="transaction-dialog-title">追加一笔收支</h2><p id="transaction-dialog-detail">按当前时间立即入账</p></div><button class="icon-button" type="button" data-close title="关闭"><i data-lucide="x"></i></button></header>
         <div class="form-body">
           <div class="segmented transaction-kind"><button type="button" data-transaction-kind="income"><i data-lucide="arrow-down-left"></i>收入</button><button type="button" class="active" data-transaction-kind="expense"><i data-lucide="arrow-up-right"></i>支出</button></div>
           <label><span>金额</span><input id="transaction-amount" type="number" min="0.01" step="0.01" required autofocus></label>
           <label><span>分类</span><select id="transaction-category"></select></label>
           <label><span>备注 <small>可选</small></span><input id="transaction-note" type="text" maxlength="100" placeholder="例如：午餐、工资到账"></label>
         </div>
-        <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="check"></i><span>立即入账</span></button></footer>
+        <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="check"></i><span id="transaction-submit-label">立即入账</span></button></footer>
       </form>
     </dialog>
 
     <dialog id="schedule-dialog">
       <form id="schedule-form" method="dialog">
-        <header><div><h2>预约入账</h2><p>未来发生时自动计入资产</p></div><button class="icon-button" type="button" data-close title="关闭"><i data-lucide="x"></i></button></header>
+        <header><div><h2 id="schedule-dialog-title">预约入账</h2><p id="schedule-dialog-detail">未来发生时自动计入资产</p></div><button class="icon-button" type="button" data-close title="关闭"><i data-lucide="x"></i></button></header>
         <div class="form-body schedule-form-body">
           <div class="segmented transaction-kind"><button type="button" data-schedule-kind="income"><i data-lucide="arrow-down-left"></i>收入</button><button type="button" class="active" data-schedule-kind="expense"><i data-lucide="arrow-up-right"></i>支出</button></div>
           <label><span>金额</span><input id="schedule-amount" type="number" min="0.01" step="0.01" required></label>
@@ -210,7 +211,7 @@
           </div>
           <label><span>备注 <small>可选</small></span><input id="schedule-note" type="text" maxlength="100" placeholder="例如：房租、每周课程"></label>
         </div>
-        <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="calendar-check"></i><span>创建预约</span></button></footer>
+        <footer><button class="button secondary" type="button" data-close>取消</button><button class="button primary" type="submit"><i data-lucide="calendar-check"></i><span id="schedule-submit-label">创建预约</span></button></footer>
       </form>
     </dialog>
 

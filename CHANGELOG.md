@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.6.0 - 2026-07-27
+
+### Added
+
+- In-place editing for recorded income and expenses on macOS and Windows.
+- Editing for active one-time and recurring schedules, including amount, type, category, note, cadence, weekdays, and next occurrence.
+- Pencil actions in both ledgers, plus double-click editing and macOS context-menu actions.
+- Regression coverage for recorded corrections, completed schedules, recurring history boundaries, and reversible balances.
+
+### Changed
+
+- Schedule edits now settle all past occurrences and apply the revised plan only from its next occurrence onward.
+- Custom imported categories remain available while editing instead of being replaced by a built-in category.
+
+### Fixed
+
+- Completed one-time schedules now reverse their posted amount correctly when edited and later deleted.
+- Ledger selection now has a visible row state and enables editing only when exactly one entry is selected.
+
 ## 1.5.0 - 2026-07-27
 
 ### Added

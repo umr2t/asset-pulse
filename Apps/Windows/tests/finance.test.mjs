@@ -15,7 +15,8 @@ import {
   recurringAccrual,
   scheduledOccurrences,
   tutorialSnapshot,
-  updateConfiguration
+  updateConfiguration,
+  updateTransaction
 } from '../src/finance.mjs';
 
 test('accrues exactly one monthly net flow across a full month', () => {
@@ -112,6 +113,93 @@ test('adding and deleting a transaction adjusts the live balance', () => {
   snapshot = deleteTransactions(snapshot, [id], now);
   assert.equal(balanceAt(snapshot, now), 1_000);
   assert.equal(snapshot.transactions.length, 0);
+});
+
+test('editing a recorded transaction preserves its identity and corrects the live balance', () => {
+  const now = new Date(2026, 6, 21, 12);
+  let snapshot = updateConfiguration(defaultSnapshot(now), {
+    monthlyIncome: 0,
+    monthlyExpense: 0,
+    currentSavings: 1_000,
+    currencyCode: 'CNY'
+  }, now);
+  snapshot = addTransaction(snapshot, {
+    kind: 'expense', amount: 100, category: '购物', note: '误记'
+  }, now);
+  const original = snapshot.transactions[0];
+
+  snapshot = updateTransaction(snapshot, original.id, {
+    kind: 'income', amount: 40, category: '退款', note: '退款到账'
+  }, new Date(2026, 6, 22, 12));
+
+  assert.equal(balanceAt(snapshot, new Date(2026, 6, 22, 12)), 1_040);
+  assert.equal(snapshot.transactions[0].id, original.id);
+  assert.equal(snapshot.transactions[0].date, original.date);
+  assert.equal(snapshot.transactions[0].kind, 'income');
+  assert.equal(snapshot.transactions[0].note, '退款到账');
+
+  snapshot = deleteTransactions(snapshot, [original.id], new Date(2026, 6, 22, 12));
+  assert.equal(balanceAt(snapshot, new Date(2026, 6, 22, 12)), 1_000);
+});
+
+test('editing an active schedule keeps past occurrences and replaces only its future plan', () => {
+  const now = new Date(2026, 0, 1, 9);
+  let snapshot = updateConfiguration(defaultSnapshot(now), {
+    monthlyIncome: 0,
+    monthlyExpense: 0,
+    currentSavings: 1_000,
+    currencyCode: 'CNY'
+  }, now);
+  snapshot = addScheduledTransaction(snapshot, {
+    kind: 'expense', amount: 10, category: '餐饮', note: '咖啡',
+    date: new Date(2026, 0, 2, 9), scheduleRecurrence: 'daily', scheduleWeekdays: []
+  }, now);
+  const id = snapshot.transactions[0].id;
+  const editTime = new Date(2026, 0, 4, 12);
+
+  snapshot = updateTransaction(snapshot, id, {
+    kind: 'expense', amount: 20, category: '餐饮', note: '咖啡升级',
+    date: new Date(2026, 0, 5, 9), scheduleRecurrence: 'daily', scheduleWeekdays: []
+  }, editTime);
+
+  assert.equal(balanceAt(snapshot, editTime), 970);
+  assert.equal(balanceAt(snapshot, new Date(2026, 0, 5, 9)), 950);
+  assert.equal(snapshot.transactions[0].id, id);
+  assert.equal(snapshot.transactions[0].date, new Date(2026, 0, 5, 9).toISOString());
+
+  snapshot = deleteTransactions(snapshot, [id], new Date(2026, 0, 5, 9));
+  assert.equal(balanceAt(snapshot, new Date(2026, 0, 5, 9)), 970);
+});
+
+test('editing a completed one-time schedule adjusts and can still reverse its posted amount', () => {
+  const now = new Date(2026, 0, 1, 9);
+  let snapshot = updateConfiguration(defaultSnapshot(now), {
+    monthlyIncome: 0,
+    monthlyExpense: 0,
+    currentSavings: 1_000,
+    currencyCode: 'CNY'
+  }, now);
+  snapshot = addScheduledTransaction(snapshot, {
+    kind: 'expense', amount: 100, category: '购物', note: '预购',
+    date: new Date(2026, 0, 2, 9), scheduleRecurrence: 'once', scheduleWeekdays: []
+  }, now);
+  const id = snapshot.transactions[0].id;
+  const editTime = new Date(2026, 0, 3, 9);
+
+  const staleScheduleEdit = updateTransaction(snapshot, id, {
+    kind: 'expense', amount: 150, category: '购物', note: '最终金额',
+    date: new Date(2026, 0, 4, 9), scheduleRecurrence: 'once', scheduleWeekdays: []
+  }, editTime);
+  assert.equal(staleScheduleEdit, snapshot);
+
+  snapshot = updateTransaction(snapshot, id, {
+    kind: 'expense', amount: 150, category: '购物', note: '最终金额'
+  }, editTime);
+  assert.equal(balanceAt(snapshot, editTime), 850);
+  assert.equal(snapshot.transactions[0].date, new Date(2026, 0, 2, 9).toISOString());
+
+  snapshot = deleteTransactions(snapshot, [id], editTime);
+  assert.equal(balanceAt(snapshot, editTime), 1_000);
 });
 
 test('an overdraft becomes debt and deleting the expense restores the position', () => {

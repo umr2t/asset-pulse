@@ -24,6 +24,7 @@ struct LedgerView: View {
     @State private var filter: LedgerFilter = .all
     @State private var searchText = ""
     @State private var selection = Set<UUID>()
+    @State private var editingTransaction: LedgerTransaction?
 
     private var filteredTransactions: [LedgerTransaction] {
         store.snapshot.transactions.filter { transaction in
@@ -58,6 +59,10 @@ struct LedgerView: View {
         .navigationTitle("收支台账")
         .searchable(text: $searchText, placement: .toolbar, prompt: "搜索分类或备注")
         .onDeleteCommand(perform: deleteSelection)
+        .sheet(item: $editingTransaction) { transaction in
+            EditTransactionView(transaction: transaction, referenceDate: now)
+                .environmentObject(store)
+        }
     }
 
     private var header: some View {
@@ -78,6 +83,12 @@ struct LedgerView: View {
             .labelsHidden()
             .pickerStyle(.segmented)
             .frame(width: 240)
+
+            Button(action: editSelection) {
+                Image(systemName: "pencil")
+            }
+            .disabled(selectedTransaction == nil)
+            .help("编辑选中的流水")
 
             Button(role: .destructive, action: deleteSelection) {
                 Image(systemName: "trash")
@@ -184,11 +195,46 @@ struct LedgerView: View {
                 }
             }
         }
+        .contextMenu(forSelectionType: UUID.self) { items in
+            if items.count == 1 {
+                Button {
+                    edit(items)
+                } label: {
+                    Label("编辑流水", systemImage: "pencil")
+                }
+            }
+            Button(role: .destructive) {
+                delete(items)
+            } label: {
+                Label("删除流水", systemImage: "trash")
+            }
+            .disabled(items.isEmpty)
+        } primaryAction: { items in
+            edit(items)
+        }
     }
 
     private func deleteSelection() {
-        store.deleteTransactions(ids: selection, at: now)
-        selection.removeAll()
+        delete(selection)
+    }
+
+    private var selectedTransaction: LedgerTransaction? {
+        guard selection.count == 1, let id = selection.first else { return nil }
+        return store.snapshot.transactions.first { $0.id == id }
+    }
+
+    private func editSelection() {
+        edit(selection)
+    }
+
+    private func edit(_ items: Set<UUID>) {
+        guard items.count == 1, let id = items.first else { return }
+        editingTransaction = store.snapshot.transactions.first { $0.id == id }
+    }
+
+    private func delete(_ items: Set<UUID>) {
+        store.deleteTransactions(ids: items, at: now)
+        selection.subtract(items)
     }
 }
 
