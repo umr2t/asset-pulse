@@ -54,7 +54,7 @@ const tutorialStorageKey = 'asset-pulse-tutorial-completed-v1';
 const tutorialSteps = [
   {
     target: '.balance-panel', view: 'dashboard', title: '从实时净资产开始',
-    detail: '这里按真实月份长度每秒结算资产。下方同时展示总存款、总负债和每秒净变化。当前看到的全部是教程示例。'
+    detail: '这里专注展示持续结算后的实时净资产；存款与负债只用于在财务设置中建立当前快照。当前看到的全部是教程示例。'
   },
   {
     target: '.month-panel', view: 'dashboard', title: '看清未来 30 天',
@@ -142,7 +142,6 @@ function renderLive() {
   const seconds = secondsInMonth(now);
   const incomeRate = snapshot.monthlyIncome / seconds;
   const expenseRate = snapshot.monthlyExpense / seconds;
-  const netRate = incomeRate - expenseRate;
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const futureScheduled = scheduledOccurrences(snapshot, now, monthEnd);
   const futureScheduledNet = futureScheduled.reduce(
@@ -163,11 +162,6 @@ function renderLive() {
   });
   byId('live-balance').textContent = money(balance, 4);
   byId('live-balance').classList.toggle('negative', balance < 0);
-  byId('live-balance-title').textContent = balance >= 0 ? '实时净资产' : '实时净负债';
-  byId('asset-value').textContent = money(position.savings);
-  byId('debt-value').textContent = money(position.debt);
-  byId('net-rate').textContent = money(netRate, 6, true);
-  byId('net-rate').className = netRate >= 0 ? 'signal' : 'negative';
   byId('month-end-title').textContent = monthEndBalance >= 0 ? '月底预计净资产' : '月底预计净负债';
   byId('month-end-days').textContent = `${daysUntilMonthEnd} 天后`;
   byId('month-end-balance').textContent = money(monthEndBalance, 4);

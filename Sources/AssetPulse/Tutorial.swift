@@ -28,7 +28,7 @@ enum TutorialStep: Int, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .liveBalance:
-            "这里按真实月份长度每秒结算资产。下方同时展示总存款、总负债和每秒净变化。当前看到的全部是教程示例。"
+            "这里专注展示持续结算后的实时净资产；存款与负债只用于在财务设置中建立当前快照。当前看到的全部是教程示例。"
         case .monthOutlook:
             "月底余额与滚动 30 天净变化会综合月度计划、预约流水、历史规律和投资收益，不会因月底临近而机械缩小。"
         case .financeSettings:

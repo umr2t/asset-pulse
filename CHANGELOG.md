@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.1 - 2026-07-27
+
+### Changed
+
+- Simplified the live balance panel to one authoritative real-time net-worth value on macOS and Windows.
+- Kept savings and liabilities in Financial Settings as snapshot inputs while removing them from the continuously updating dashboard.
+- Updated the first tutorial step and both README dashboard screenshots to match the clarified presentation.
+
+### Fixed
+
+- Removed misleading dashboard savings and liability figures that could be interpreted as live account balances after cash flow had changed net worth.
+- Removed the duplicate per-second net-change value from the live balance panel; per-second income and expense remain in their dedicated metric cards.
+
 ## 1.6.0 - 2026-07-27
 
 ### Added

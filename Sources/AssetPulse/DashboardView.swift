@@ -170,9 +170,9 @@ struct DashboardView: View {
     }
 
     private var balancePanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Label(balance >= 0 ? "实时净资产" : "实时净负债", systemImage: "waveform.path.ecg")
+                Label("实时净资产", systemImage: "waveform.path.ecg")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -181,6 +181,8 @@ struct DashboardView: View {
                     .frame(width: 8, height: 8)
             }
 
+            Spacer(minLength: 16)
+
             Text(AppFormat.liveCurrency(balance, code: currency))
                 .font(.system(size: 40, weight: .bold, design: .rounded))
                 .foregroundStyle(balance >= 0 ? Color.primary : Color.expenseCoral)
@@ -188,24 +190,9 @@ struct DashboardView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
 
-            HStack(spacing: 22) {
-                BalanceDatum(
-                    title: "总存款",
-                    value: AppFormat.currency(position.savings, code: currency),
-                    color: .assetGreen
-                )
-                BalanceDatum(
-                    title: "总负债",
-                    value: AppFormat.currency(position.debt, code: currency),
-                    color: .expenseCoral
-                )
-                BalanceDatum(
-                    title: "每秒净变化",
-                    value: AppFormat.rateCurrency(netPerSecond, code: currency, signed: true),
-                    color: netPerSecond >= 0 ? .signalBlue : .expenseCoral
-                )
-            }
+            Spacer(minLength: 16)
         }
+        .frame(minHeight: 144)
         .panelStyle()
         .tutorialHighlight(tutorialStep == .liveBalance)
     }
@@ -613,25 +600,6 @@ struct DashboardView: View {
             }
         }
         .sorted { $0.date < $1.date }
-    }
-}
-
-private struct BalanceDatum: View {
-    let title: String
-    let value: String
-    let color: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.subheadline.monospacedDigit().weight(.semibold))
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
     }
 }
 

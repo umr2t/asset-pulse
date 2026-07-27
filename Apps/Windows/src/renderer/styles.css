@@ -73,11 +73,8 @@ svg { width: 17px; height: 17px; stroke-width: 2; flex: none; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; color: #4c5661; font-size: 12px; font-weight: 600; }
 .panel-heading > span:first-child { display: flex; align-items: center; gap: 7px; }
 .panel-heading svg { width: 15px; height: 15px; }
-.live-balance { display: block; margin: 15px 0 17px; font-size: 39px; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.balance-details { display: flex; gap: 34px; }
-.balance-details span, .balance-details strong { display: block; }
-.balance-details span { color: var(--muted); font-size: 11px; }
-.balance-details strong { margin-top: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.balance-panel { display: flex; flex-direction: column; }
+.live-balance { display: block; margin: auto 0; padding: 24px 0; font-size: 39px; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .month-end-balance { display: block; margin: 15px 0 16px; font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .month-list { display: grid; gap: 11px; margin: 0; }
 .month-list div { display: flex; align-items: center; justify-content: space-between; }
