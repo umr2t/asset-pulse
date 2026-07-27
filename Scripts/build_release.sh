@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="${0:A:h:h}"
 APP_NAME="资产脉搏"
-VERSION="1.4.0"
+VERSION="1.5.0"
 APP_DIR="$ROOT/dist/$APP_NAME.app"
 RELEASE_DIR="$ROOT/dist/release"
 STAGING_DIR="$ROOT/.build/dmg-staging"

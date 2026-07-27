@@ -44,9 +44,9 @@
 
 | 平台 | 推荐文件 | 支持范围 |
 | --- | --- | --- |
-| macOS | `AssetPulse-macOS-1.4.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
-| Windows | `AssetPulse-Setup-1.4.0-x64.exe` | Windows 10/11 64 位安装版 |
-| Windows 免安装 | `AssetPulse-Portable-1.4.0-x64.exe` | 下载后直接运行 |
+| macOS | `AssetPulse-macOS-1.5.0.dmg` | macOS 14+，Apple 芯片与 Intel Mac |
+| Windows | `AssetPulse-Setup-1.5.0-x64.exe` | Windows 10/11 64 位安装版 |
+| Windows 免安装 | `AssetPulse-Portable-1.5.0-x64.exe` | 下载后直接运行 |
 
 > 安装包目前没有商业代码签名证书，Windows SmartScreen 或 macOS Gatekeeper 可能在首次打开时提示风险。请只从本仓库 Releases 下载，并使用发布页中的 `SHA256.txt` 核对文件完整性。
 
@@ -84,6 +84,14 @@
 
 ![首次启动教程会用独立示例数据逐步高亮核心功能](docs/images/windows-tutorial.png)
 
+### 6. 本地优先，也要留得住
+
+在“财务设置”的数据安全区，可以随时导出一份完整 JSON 账本，并在 macOS 或 Windows 上恢复。备份恢复前会先校验结构、金额、时间和流水字段，不完整或损坏的文件不会部分写入。
+
+应用每次保存前还会自动保留旧账本，只留下最近 10 个版本。如果主账本因意外中断而无法读取，下次启动会从新到旧寻找最近一份有效备份并明确提示恢复结果。数据不必上传云端，也不再只有孤零零的一份。
+
+![财务设置中的数据安全区支持完整备份与恢复](docs/images/windows-data-safety.png)
+
 ## 核心能力
 
 | 能力 | 你会得到什么 |
@@ -96,7 +104,8 @@
 | 月底资产预估 | 查看月底预计余额、未来 30 天预计净变化、本月待执行预约净额与收益参数 |
 | 交互现金流预测 | 任意拖动和缩放，预约事件以独立标记显示，最长覆盖 30 年 |
 | macOS 桌面小组件 | 小号/中号组件显示净资产、现金流速度和下一笔预约账 |
-| 本地持久化 | JSON 原子写入；Windows 额外保留本地备份，不依赖云服务 |
+| 数据安全 | macOS/Windows 互通的完整 JSON 备份、校验恢复、最近 10 份自动版本与损坏回退 |
+| 本地持久化 | JSON 原子写入与唯一临时文件替换，不依赖账户或云服务 |
 
 ## macOS 桌面小组件
 
@@ -136,6 +145,8 @@ Windows 也有系统组件，但当前第三方组件位于 Widgets Board，并�
 - 不创建账户，不连接云端，不集成统计或广告 SDK。
 - macOS 数据保存在 `~/Library/Application Support/AssetPulse/finance.json`。
 - Windows 数据保存在当前用户的 AppData 应用目录。
+- 每次覆盖主账本前自动保留旧版本，最近 10 份位于同目录的 `Backups` 文件夹。
+- 手动导出的 JSON 备份可以在 macOS 与 Windows 之间互相恢复。
 - 安装包不包含开发者或其他用户的财务数据。
 
 项目源码公开，你可以检查数据模型、持久化和预测算法，也可以完全离线使用。
@@ -144,8 +155,8 @@ Windows 也有系统组件，但当前第三方组件位于 Widgets Board，并�
 
 | 客户端 | 技术 | 持久化与图表 |
 | --- | --- | --- |
-| macOS | SwiftUI | Swift Charts + 原子 JSON 写入 |
-| Windows | Electron | Chart.js + 隔离 IPC + JSON 备份 |
+| macOS | SwiftUI | Swift Charts + 原子 JSON + 滚动备份 |
+| Windows | Electron | Chart.js + 隔离 IPC + 校验恢复 |
 
 ### 从源码构建
 
@@ -167,7 +178,7 @@ pnpm dist:win
 
 ## 路线图
 
-- 可选的加密备份与导入/导出
+- 可选的加密备份
 - 多账户与资产类别
 - 月度历史快照和更丰富的统计
 - Windows ARM64
@@ -183,6 +194,8 @@ Unlike a ledger that only looks backward, Asset Pulse starts from the live balan
 The first launch opens an eight-step highlighted walkthrough backed by a realistic, fully isolated example snapshot. Finishing the tutorial restores a clean first-use ledger or the user's existing data, and the walkthrough can be replayed at any time.
 
 The forecast can be dragged and zoomed from one month to 30 years. Toolbar zoom keeps the left date anchored, while sampling density and vertical padding adapt to the visible range so a zoom round trip stays readable instead of flattening local movement. The macOS build also includes small and medium WidgetKit desktop widgets for glanceable net worth, cash-flow speed, and the next scheduled entry.
+
+Complete JSON backups can be exported and restored across macOS and Windows. Before every save, Asset Pulse keeps the previous ledger in a rolling set of ten automatic backups; if the primary file becomes unreadable, startup recovery selects the newest valid version instead of silently opening an empty ledger.
 
 **No account. No cloud. No tracking.** Financial data stays in a local JSON file on your computer. Download the latest macOS or Windows build from [Releases](https://github.com/umr2t/asset-pulse/releases/latest).
 

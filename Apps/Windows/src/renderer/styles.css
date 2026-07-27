@@ -188,6 +188,10 @@ dialog header p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
 .rate-preview span, .rate-preview strong { display: block; }
 .rate-preview span { color: var(--muted); font-size: 10px; }
 .rate-preview strong { margin-top: 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.backup-panel { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 9px 11px; border-top: 1px solid var(--line); }
+.backup-panel > span { color: #4e5862; font-size: 12px; font-weight: 600; }
+.backup-actions { display: flex; gap: 7px; }
+.backup-actions .button { height: 32px; padding: 0 10px; }
 .toast { position: fixed; right: 20px; bottom: 20px; z-index: 20; padding: 10px 14px; border-radius: 6px; color: #fff; background: #26313c; box-shadow: 0 8px 24px rgba(20,30,40,.2); opacity: 0; transform: translateY(10px); pointer-events: none; transition: .2s ease; }
 .toast.show { opacity: 1; transform: translateY(0); }
 

@@ -18,6 +18,7 @@ await build({
 });
 
 await Promise.all([
+  cp(resolve(root, 'src/backup.cjs'), resolve(output, 'backup.cjs')),
   cp(resolve(root, 'src/main.cjs'), resolve(output, 'main.cjs')),
   cp(resolve(root, 'src/preload.cjs'), resolve(output, 'preload.cjs')),
   cp(resolve(root, 'src/renderer/index.html'), resolve(output, 'renderer/index.html')),

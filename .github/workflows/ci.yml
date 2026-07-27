@@ -15,7 +15,7 @@ jobs:
         run: swift build
       - name: Run finance self-test
         run: |
-          swiftc Sources/AssetPulse/Models.swift Scripts/SelfTest/main.swift -o .build/AssetPulseSelfTest
+          swiftc Sources/AssetPulse/Models.swift Sources/AssetPulse/SnapshotBackup.swift Scripts/SelfTest/main.swift -o .build/AssetPulseSelfTest
           .build/AssetPulseSelfTest
 
   windows:

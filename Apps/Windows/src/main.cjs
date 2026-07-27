@@ -1,8 +1,11 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
-const fs = require('node:fs/promises');
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const path = require('node:path');
-
-const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024;
+const {
+  defaultBackupFilename,
+  latestValidSnapshot,
+  readSnapshot,
+  writeSnapshot
+} = require('./backup.cjs');
 
 function dataFile() {
   if (process.env.ASSET_PULSE_DATA_FILE) return path.resolve(process.env.ASSET_PULSE_DATA_FILE);
@@ -11,40 +14,47 @@ function dataFile() {
 
 async function loadSnapshot() {
   try {
-    const contents = await fs.readFile(dataFile(), 'utf8');
-    return JSON.parse(contents);
+    return await readSnapshot(dataFile());
   } catch (error) {
     if (error.code === 'ENOENT') return null;
+    const recovered = await latestValidSnapshot(dataFile());
+    if (recovered) {
+      await writeSnapshot(dataFile(), recovered, { preserveCurrent: false });
+      return { ...recovered, __assetPulseRecovered: true };
+    }
     throw error;
   }
 }
 
 async function saveSnapshot(snapshot) {
-  const contents = `${JSON.stringify(snapshot, null, 2)}\n`;
-  if (Buffer.byteLength(contents, 'utf8') > MAX_SNAPSHOT_BYTES) {
-    throw new Error('台账数据超过 5 MB，无法保存');
-  }
+  return writeSnapshot(dataFile(), snapshot);
+}
 
-  const target = dataFile();
-  const directory = path.dirname(target);
-  const temporary = `${target}.tmp`;
-  const backup = `${target}.backup`;
-  await fs.mkdir(directory, { recursive: true });
+async function exportBackup(_event, snapshot) {
+  const result = await dialog.showSaveDialog({
+    title: '导出资产脉搏备份',
+    defaultPath: path.join(app.getPath('documents'), defaultBackupFilename()),
+    filters: [{ name: 'JSON 备份', extensions: ['json'] }]
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
 
-  try {
-    await fs.copyFile(target, backup);
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
+  await writeSnapshot(result.filePath, snapshot, { preserveCurrent: false });
+  return { canceled: false, filePath: result.filePath };
+}
 
-  await fs.writeFile(temporary, contents, 'utf8');
-  try {
-    await fs.rename(temporary, target);
-  } catch {
-    await fs.copyFile(temporary, target);
-    await fs.unlink(temporary);
-  }
-  return true;
+async function importBackup() {
+  const result = await dialog.showOpenDialog({
+    title: '选择资产脉搏备份',
+    properties: ['openFile'],
+    filters: [{ name: 'JSON 备份', extensions: ['json'] }]
+  });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+
+  return {
+    canceled: false,
+    filePath: result.filePaths[0],
+    snapshot: await readSnapshot(result.filePaths[0])
+  };
 }
 
 function createWindow() {
@@ -83,6 +93,8 @@ app.setAppUserModelId('com.assetpulse.desktop');
 app.whenReady().then(() => {
   ipcMain.handle('finance:load', loadSnapshot);
   ipcMain.handle('finance:save', (_event, snapshot) => saveSnapshot(snapshot));
+  ipcMain.handle('finance:export-backup', exportBackup);
+  ipcMain.handle('finance:import-backup', importBackup);
   createWindow();
 
   app.on('activate', () => {

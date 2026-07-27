@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.5.0 - 2026-07-27
+
+### Added
+
+- Complete JSON backup export and validated restore on both macOS and Windows.
+- Cross-platform backup compatibility, including ISO 8601 dates produced by either client.
+- Rolling automatic backups that retain the ten most recent saved ledger versions.
+- Automatic startup recovery from the newest valid backup when the primary ledger cannot be read.
+- Regression coverage for atomic writes, retention limits, damaged backups, and fallback recovery.
+
+### Changed
+
+- Moved data safety actions into the first visible area of Financial Settings.
+- Updated Windows persistence to use unique temporary files and the same validated backup pipeline as imports.
+
+### Fixed
+
+- Replaced the stale Windows confirmation “月度数据已更新” with “财务设置已更新”.
+- Prevented a malformed import from partially replacing or silently filtering ledger entries.
+
 ## 1.4.0 - 2026-07-21
 
 ### Added

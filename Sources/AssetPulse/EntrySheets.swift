@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct AddTransactionView: View {
     @EnvironmentObject private var store: FinanceStore
@@ -235,6 +237,7 @@ struct FinanceSettingsView: View {
     @State private var currentSavings: Double
     @State private var currentDebt: Double
     @State private var currencyCode: String
+    @State private var backupAlert: BackupAlert?
 
     private let currencies = ["CNY", "USD", "HKD", "EUR", "JPY", "GBP"]
 
@@ -290,6 +293,24 @@ struct FinanceSettingsView: View {
                         ForEach(currencies, id: \.self) { code in
                             Text(code).tag(code)
                         }
+                    }
+                }
+
+                Section("数据安全") {
+                    HStack(spacing: 10) {
+                        Button {
+                            exportBackup()
+                        } label: {
+                            Label("导出备份", systemImage: "square.and.arrow.up")
+                        }
+                        .help("导出完整账本备份")
+
+                        Button {
+                            chooseBackupToRestore()
+                        } label: {
+                            Label("恢复备份", systemImage: "arrow.counterclockwise")
+                        }
+                        .help("从资产脉搏备份恢复账本")
                     }
                 }
 
@@ -367,7 +388,26 @@ struct FinanceSettingsView: View {
             }
             .padding(20)
         }
-        .frame(width: 500, height: 680)
+        .frame(width: 500, height: 700)
+        .alert(item: $backupAlert) { alert in
+            switch alert {
+            case let .confirmRestore(fileURL):
+                Alert(
+                    title: Text("恢复此备份？"),
+                    message: Text("当前账本会先保存为自动备份，再替换为所选文件。"),
+                    primaryButton: .destructive(Text("恢复")) {
+                        restoreBackup(from: fileURL)
+                    },
+                    secondaryButton: .cancel(Text("取消"))
+                )
+            case let .message(title, message):
+                Alert(
+                    title: Text(title),
+                    message: Text(message),
+                    dismissButton: .default(Text("好"))
+                )
+            }
+        }
     }
 
     private var isValid: Bool {
@@ -384,5 +424,62 @@ struct FinanceSettingsView: View {
 
     private func perSecond(_ monthlyValue: Double) -> Double {
         monthlyValue / FinancialEngine.secondsInMonth(containing: Date())
+    }
+
+    private func exportBackup() {
+        let panel = NSSavePanel()
+        panel.title = "导出资产脉搏备份"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = SnapshotBackup.defaultFilename()
+
+        guard panel.runModal() == .OK, let fileURL = panel.url else { return }
+        do {
+            try store.exportBackup(to: fileURL)
+            backupAlert = .message("备份已导出", fileURL.lastPathComponent)
+        } catch {
+            backupAlert = .message("导出失败", error.localizedDescription)
+        }
+    }
+
+    private func chooseBackupToRestore() {
+        let panel = NSOpenPanel()
+        panel.title = "选择资产脉搏备份"
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+
+        guard panel.runModal() == .OK, let fileURL = panel.url else { return }
+        backupAlert = .confirmRestore(fileURL)
+    }
+
+    private func restoreBackup(from fileURL: URL) {
+        do {
+            try store.restoreBackup(from: fileURL)
+            let position = store.position()
+            monthlyIncome = store.snapshot.monthlyIncome
+            monthlyExpense = store.snapshot.monthlyExpense
+            annualReturnPercent = store.snapshot.annualReturnRate * 100
+            currentSavings = position.savings
+            currentDebt = position.debt
+            currencyCode = store.snapshot.currencyCode
+            backupAlert = .message("备份已恢复", "当前账本已更新，恢复前的数据已自动保留。")
+        } catch {
+            backupAlert = .message("恢复失败", error.localizedDescription)
+        }
+    }
+
+    private enum BackupAlert: Identifiable {
+        case confirmRestore(URL)
+        case message(String, String)
+
+        var id: String {
+            switch self {
+            case let .confirmRestore(fileURL):
+                "restore-\(fileURL.path)"
+            case let .message(title, message):
+                "message-\(title)-\(message)"
+            }
+        }
     }
 }

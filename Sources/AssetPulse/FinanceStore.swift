@@ -20,8 +20,16 @@ final class FinanceStore: ObservableObject {
         do {
             initialSnapshot = try FinanceStore.load(from: fileURL)
         } catch {
-            initialSnapshot = FinanceSnapshot()
-            initialError = "读取本地数据失败：\(error.localizedDescription)"
+            if let recoveredSnapshot = try? SnapshotBackup.latestValidSnapshot(for: fileURL) {
+                initialSnapshot = recoveredSnapshot
+                initialError = "主账本无法读取，已从最近的自动备份恢复。"
+                if let recoveredData = try? SnapshotBackup.encode(recoveredSnapshot) {
+                    try? SnapshotBackup.writeExport(recoveredData, to: fileURL)
+                }
+            } else {
+                initialSnapshot = FinanceSnapshot()
+                initialError = "读取本地数据失败：\(error.localizedDescription)"
+            }
         }
         self.snapshot = initialSnapshot
         self.userSnapshot = initialSnapshot
@@ -183,6 +191,26 @@ final class FinanceStore: ObservableObject {
         persistenceError = nil
     }
 
+    func exportBackup(to fileURL: URL) throws {
+        guard !isTutorialActive else { return }
+        try SnapshotBackup.writeExport(SnapshotBackup.encode(snapshot), to: fileURL)
+    }
+
+    func restoreBackup(from fileURL: URL) throws {
+        guard !isTutorialActive else { return }
+        let restoredSnapshot = try SnapshotBackup.decode(Data(contentsOf: fileURL))
+        let previousSnapshot = snapshot
+        snapshot = restoredSnapshot
+
+        do {
+            try saveCurrentSnapshot()
+            persistenceError = nil
+        } catch {
+            snapshot = previousSnapshot
+            throw error
+        }
+    }
+
     func beginTutorial(at date: Date = Date()) {
         guard !isTutorialActive else { return }
         userSnapshot = snapshot
@@ -206,19 +234,20 @@ final class FinanceStore: ObservableObject {
     private func persist() {
         guard !isTutorialActive else { return }
         do {
-            try FileManager.default.createDirectory(
-                at: fileURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(snapshot).write(to: fileURL, options: .atomic)
-            userSnapshot = snapshot
-            syncWidgetSnapshot()
+            try saveCurrentSnapshot()
+            persistenceError = nil
         } catch {
             persistenceError = "保存本地数据失败：\(error.localizedDescription)"
         }
+    }
+
+    private func saveCurrentSnapshot() throws {
+        try SnapshotBackup.replaceCurrentSnapshot(
+            at: fileURL,
+            with: SnapshotBackup.encode(snapshot)
+        )
+        userSnapshot = snapshot
+        syncWidgetSnapshot()
     }
 
     private func syncWidgetSnapshot() {
@@ -249,8 +278,6 @@ final class FinanceStore: ObservableObject {
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return FinanceSnapshot()
         }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(FinanceSnapshot.self, from: Data(contentsOf: fileURL))
+        return try SnapshotBackup.decode(Data(contentsOf: fileURL))
     }
 }

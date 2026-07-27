@@ -377,4 +377,53 @@ require(
     "month-end schedules stay anchored"
 )
 
-print("AssetPulse self-test passed: accrual, asset-debt migration, tutorial isolation, chart scaling, rolling forecast, pattern fitting, investment forecast, recurring scheduling, and long-range projection")
+let portableBackupJSON = """
+{
+  "version": 5,
+  "monthlyIncome": 10000,
+  "monthlyExpense": 4000,
+  "annualReturnRate": 0.04,
+  "savingsBase": 1000,
+  "debtBase": 200,
+  "balanceAnchor": "2026-07-27T06:00:00.000Z",
+  "currencyCode": "CNY",
+  "transactions": []
+}
+""".data(using: .utf8)!
+let portableBackup = try SnapshotBackup.decode(portableBackupJSON)
+require(portableBackup.savingsBase == 1_000 && portableBackup.debtBase == 200, "portable backup decode")
+
+let backupRoot = FileManager.default.temporaryDirectory
+    .appendingPathComponent("asset-pulse-self-test-\(UUID().uuidString)", isDirectory: true)
+let backupTarget = backupRoot.appendingPathComponent("finance.json")
+defer { try? FileManager.default.removeItem(at: backupRoot) }
+for index in 0...12 {
+    let archivedSnapshot = FinanceSnapshot(
+        savingsBase: Double(index),
+        balanceAnchor: januaryStart
+    )
+    try SnapshotBackup.replaceCurrentSnapshot(
+        at: backupTarget,
+        with: SnapshotBackup.encode(archivedSnapshot),
+        at: januaryStart.addingTimeInterval(Double(index))
+    )
+}
+let backupDirectory = backupRoot.appendingPathComponent("Backups", isDirectory: true)
+let backupFiles = try FileManager.default.contentsOfDirectory(
+    at: backupDirectory,
+    includingPropertiesForKeys: nil
+).sorted { $0.lastPathComponent < $1.lastPathComponent }
+let latestBackupURL = try SnapshotBackup.latestAutomaticBackup(for: backupTarget)
+require(backupFiles.count == 10, "rolling backup retention")
+require(latestBackupURL?.lastPathComponent == backupFiles.last?.lastPathComponent, "latest automatic backup")
+let currentBackupSnapshot = try SnapshotBackup.decode(Data(contentsOf: backupTarget))
+require(currentBackupSnapshot.savingsBase == 12, "current snapshot after backup")
+let archivedSavings = try backupFiles.map {
+    try SnapshotBackup.decode(Data(contentsOf: $0)).savingsBase
+}
+require(archivedSavings == Array(2...11).map { Double($0) }, "latest automatic backups are retained")
+try "{broken".data(using: .utf8)!.write(to: latestBackupURL!)
+let fallbackBackupSnapshot = try SnapshotBackup.latestValidSnapshot(for: backupTarget)
+require(fallbackBackupSnapshot?.savingsBase == 10, "automatic recovery skips a damaged backup")
+
+print("AssetPulse self-test passed: accrual, asset-debt migration, tutorial isolation, chart scaling, rolling forecast, pattern fitting, investment forecast, recurring scheduling, long-range projection, and rolling backups")

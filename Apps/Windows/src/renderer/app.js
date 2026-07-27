@@ -480,13 +480,15 @@ function renderAll() {
 }
 
 async function persist(message = '已保存到本机') {
-  if (tutorialActive) return;
+  if (tutorialActive) return false;
   try {
     await window.assetPulse.save(snapshot);
     userSnapshot = structuredClone(snapshot);
     showToast(message);
+    return true;
   } catch (error) {
     showToast(`保存失败：${error.message}`);
+    return false;
   }
 }
 
@@ -684,6 +686,38 @@ function updateRatePreview() {
   snapshot.currencyCode = previousCurrency;
 }
 
+async function exportBackup() {
+  try {
+    const result = await window.assetPulse.exportBackup(snapshot);
+    if (result.canceled) return;
+    byId('settings-dialog').close();
+    showToast('完整账本备份已导出');
+  } catch (error) {
+    window.alert(`导出失败：${error.message}`);
+  }
+}
+
+async function restoreBackup() {
+  try {
+    const result = await window.assetPulse.importBackup();
+    if (result.canceled) return;
+    if (!window.confirm('恢复此备份？当前账本会先自动备份，再替换为所选文件。')) return;
+
+    const previousSnapshot = snapshot;
+    snapshot = normalizeSnapshot(result.snapshot, new Date());
+    renderAll();
+    if (await persist('备份已恢复，原账本已自动保留')) {
+      byId('settings-dialog').close();
+    } else {
+      snapshot = previousSnapshot;
+      renderAll();
+      window.alert('恢复失败：无法写入本地账本，原数据未更改。');
+    }
+  } catch (error) {
+    window.alert(`恢复失败：${error.message}`);
+  }
+}
+
 function bindEvents() {
   document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.view)));
   document.querySelectorAll('[data-action="settings"]').forEach((button) => button.addEventListener('click', openSettings));
@@ -727,6 +761,8 @@ function bindEvents() {
 
   ['settings-income', 'settings-expense', 'settings-savings', 'settings-debt', 'settings-currency']
     .forEach((id) => byId(id).addEventListener('input', updateRatePreview));
+  byId('export-backup').addEventListener('click', exportBackup);
+  byId('restore-backup').addEventListener('click', restoreBackup);
   byId('settings-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     snapshot = updateConfiguration(snapshot, {
@@ -739,7 +775,7 @@ function bindEvents() {
     }, new Date());
     byId('settings-dialog').close();
     renderAll();
-    await persist('月度数据已更新');
+    await persist('财务设置已更新');
   });
 
   document.querySelectorAll('[data-transaction-kind]').forEach((button) => button.addEventListener('click', () => {
@@ -827,7 +863,11 @@ function bindEvents() {
 
 async function initialize() {
   try {
-    snapshot = normalizeSnapshot(await window.assetPulse.load(), new Date());
+    const loadedSnapshot = await window.assetPulse.load();
+    snapshot = normalizeSnapshot(loadedSnapshot, new Date());
+    if (loadedSnapshot?.__assetPulseRecovered) {
+      setTimeout(() => showToast('主账本异常，已从最近自动备份恢复'), 250);
+    }
   } catch (error) {
     snapshot = defaultSnapshot();
     showToast(`读取失败：${error.message}`);
